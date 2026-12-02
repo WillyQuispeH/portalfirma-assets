@@ -1250,6 +1250,8 @@ handle('obs:estado', () => (waSrv.enApi() ? waSrv.observador.estado() : observad
 handle('obs:configurar', (o) => { if (waSrv.enApi()) return waSrv.observador.configurar({ autorizadoPor: miNombre(), ...(o || {}) }); const r = observador.configurar({ autorizadoPor: miNombre(), ...(o || {}) }); if (r.activo) observador.revisar().catch(() => {}); return r; });
 // «Sincronizar» de Leads: revisa ya Instagram, Facebook y correo en wechatia (WhatsApp llega solo, lo lee el servidor
 // cada pocos segundos) y trae de la base lo último de la corredora.
+// botón «Actualizar» de Personas: trae lo último y completa los nombres provisionales con el real del lead
+handle('personas:actualizar', () => leads.actualizarPersonas());
 handle('leads:sincronizar', async () => {
   let obs = null;
   if (waSrv.enApi()) { try { obs = await waSrv.observador.revisar(); } catch (e) { obs = { error: e.message }; } }
@@ -1285,6 +1287,11 @@ handle('leads:enviarPropiedad', async (id, propiedadId, operacion) => {
   const envio = await asset.llamar('POST', `/leads/${encodeURIComponent(id)}/enviar-propiedad`, { propiedadId, ...(operacion ? { operacion } : {}) });
   try { await leads.traerMensajes(id); } catch {}
   return { ...leads.obtener(id), envio };
+});
+// dos respuestas posibles con el contexto de la conversación (las propone la IA del servidor; nunca envía nada)
+handle('leads:sugerencias', async (id) => {
+  if (!waSrv.enApi()) throw new Error('Las sugerencias de respuesta necesitan tu cuenta de Asset.');
+  return asset.llamar('POST', `/leads/${encodeURIComponent(id)}/sugerencias`, {});
 });
 handle('leads:responder', async (id, texto) => {
   const l = leads.obtener(id, { marcarLeido: false }); const t = String(texto || '').trim(); if (!t) throw new Error('Escribe el mensaje.');
@@ -1346,6 +1353,10 @@ const waAgente = require('./whatsapp-agente').crear({ comprobantes: require('./c
 handle('wa:estado', () => ({ ...waAgente.estado(), ...reservas.estadoWa() }));
 handle('wa:canales', () => waSrv.canales()); // pantalla Integraciones
 handle('wa:numero', (numero) => waSrv.guardarNumero(numero)); // el número de WhatsApp de la corredora (admin)
+// Meta propio (asset-channels): solo si soporte pasó a la corredora a «CANALES» (asset-admin); si no, siguen los botones de wechatia
+handle('meta:estado', () => (process.env.PF_MOCK === '1' ? { proveedor: 'WECHATIA', disponible: false, facebook: false, whatsapp: false, conexiones: [] } : asset.llamar('GET', '/canales-meta')));
+handle('meta:iniciar', (tipo) => asset.llamar('POST', '/canales-meta/iniciar', { tipo })); // devuelve { url } para abrir el inicio de sesión de Meta
+handle('meta:desconectar', (id) => asset.llamar('DELETE', `/canales-meta/${encodeURIComponent(String(id))}`));
 // Convecta: la cuenta (clave de suscripción) de la corredora, guardada en el servidor; la conecta el administrador
 handle('cv:estado', () => (process.env.PF_MOCK === '1' ? { disponible: true, conectado: true, propia: true, admin: true } : asset.llamar('GET', '/convecta/conexion')));
 handle('cv:conectar', (clave) => asset.llamar('PUT', '/convecta/conexion', { clave: String(clave || '').trim() }));

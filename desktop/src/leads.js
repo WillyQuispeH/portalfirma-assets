@@ -135,6 +135,24 @@ function crear({ dir, ai, inmo = null, broker = () => ({ nombre: '' }), emit = (
   }
   function registrarEvento(id, texto, tipo = 'info') { const l = lead(id); evento(l, texto, tipo); sync(l, texto); l.actualizado = now(); save(); emit({ type: 'datos', que: 'leads', id }); return vista(l); }
   // leads anteriores a 0.16.23: quedan como persona
+  // botón «Actualizar» de Personas: trae lo último del servidor y, donde la persona sigue con un nombre provisional
+  // («Cliente de Facebook Messenger», un teléfono…) y su lead ya tiene el real, se lo pone
+  const provisorio = (n) => { n = String(n || '').trim(); return !n || n === 'Interesado' || /^[+\d\s().-]+$/.test(n) || /@/.test(n) || /^Cliente de (Facebook Messenger|Instagram|WhatsApp)$/i.test(n); };
+  async function actualizarPersonas() {
+    try { await inmo?.sincronizar?.(); } catch {}
+    let n = 0;
+    for (const l of [...db().leads]) {
+      const p = l.personaId ? inmo?.personaPorId?.(l.personaId) : null;
+      if (!p) continue;
+      const faltaNombre = provisorio(p.nombre) && !provisorio(l.nombre || l.chatCon);
+      // la persona queda atada por id a la conversación de Meta de su lead (Messenger / Instagram)
+      const faltaId = (l.canales || []).some((c) => c?.conv && !(p.convIds || []).includes(c.conv));
+      if (!faltaNombre && !faltaId) continue;
+      try { await inmo.personaDesdeLead({ ...l, origenTxt: ORIGENES[l.origen] || l.origen, corredor: corredorDe(l) }, {}); n++; } catch {}
+    }
+    try { await inmo?.sincronizar?.(); } catch {}
+    return { actualizadas: n };
+  }
   async function sincronizarTodos() { let n = 0; for (const l of [...db().leads]) if (!l.personaId || !inmo?.personaPorId?.(l.personaId)) { if (await syncAhora(l)) n++; } return n; }
 
   // ---------- con la API de Asset ----------
@@ -566,7 +584,7 @@ Reglas: «lucas» = miles de pesos (290 lucas = 290000 CLP). Usa solo lo que dic
   // ¿la persona escribió en las últimas 24 h? (lo que Asset tiene registrado de la conversación)
   function escribioEn24(telefono) { const l = porTelefono(telefono); if (!l) return false; const lim = Date.now() - 24 * 36e5;
     return mensajesDe(l.id).some((m) => m.de === 'cliente' && new Date(String(m.fecha).replace(' ', 'T')).getTime() > lim); }
-  return { traerMensajes, subirLocales, fusionar, repararDuplicados, asignar, registrarEvento, sincronizarTodos, registrarCanal, consentir, analizarInstagram, importarInstagram, consentimientos, marcarFallido, escribioEn24, porTelefono, registrarWa, atencion, crearDesdeWa, crearManual, analizar, importar, analizarConIA, listar, obtener, actualizar, borrar, mediaDir, ESTADOS, ORIGENES, _db: db };
+  return { traerMensajes, subirLocales, fusionar, repararDuplicados, asignar, registrarEvento, sincronizarTodos, actualizarPersonas, registrarCanal, consentir, analizarInstagram, importarInstagram, consentimientos, marcarFallido, escribioEn24, porTelefono, registrarWa, atencion, crearDesdeWa, crearManual, analizar, importar, analizarConIA, listar, obtener, actualizar, borrar, mediaDir, ESTADOS, ORIGENES, _db: db };
 }
 
 module.exports = { crear, parsear, leerExportacion, nombreDelChat, ESTADOS };

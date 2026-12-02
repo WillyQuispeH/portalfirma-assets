@@ -21,6 +21,7 @@ import ConversacionesUsuario from './ConversacionesUsuario';
 import { useUsuario } from '../../../store/hooks/useUsuario.hook';
 import { useAcceso } from '../../../store/hooks/useAcceso.hook';
 import { usePerfil } from '../../../store/hooks/usePerfil.hook';
+import { useMensajeria } from '../../../store/hooks/useMensajeria.hook';
 import type { IUsuario } from '../../../store/interfaces/usuario.interface';
 import type { RolAsset } from '../../../store/interfaces/acceso.interface';
 import { toast } from '../../../utils/app';
@@ -86,6 +87,7 @@ export default function Usuarios() {
 }
 
 function Fila({ u, yo, admin, onEditar, onClave, onAgente, wa, onPedir }: { u: IUsuario; yo: string; admin: boolean; onEditar: () => void; onClave: () => void; onAgente: () => void; wa: string; onPedir: () => void }) {
+  const { metaPropio } = useMensajeria();
   const fotos = useMarca((s) => s.fotos);
   return (
     <li data-usr={u.id} className={`tw:flex tw:items-center tw:gap-3 tw:p-3 tw:rounded-card tw:border tw:border-solid tw:border-edge tw:border-b-2 tw:border-b-edge-b tw:bg-card ${u.activo ? '' : 'tw:opacity-60'}`}>
@@ -101,7 +103,7 @@ function Fila({ u, yo, admin, onEditar, onClave, onAgente, wa, onPedir }: { u: I
         </div>
         <small className="tw:block tw:text-xs tw:text-muted tw:truncate">
           {[u.email, u.telefono].filter(Boolean).join(' · ')}
-          {admin && <> · {u.wechatiaId ? `wechatia: ${u.wechatiaNombre || u.wechatiaId}` : <i>sin vincular a wechatia</i>}</>}
+          {admin && !metaPropio && <> · {u.wechatiaId ? `wechatia: ${u.wechatiaNombre || u.wechatiaId}` : <i>sin vincular a wechatia</i>}</>}
           {admin && u.ultimoIngreso ? ` · último ingreso ${fechaHora(u.ultimoIngreso)}` : ''}
         </small>
       </div>
@@ -157,6 +159,7 @@ function FormNuevo({ onListo, onCancelar }: { onListo: () => void; onCancelar: (
 }
 
 function FormEditar({ u, yo, onListo, onCancelar }: { u: IUsuario; yo: string; onListo: () => void; onCancelar: () => void }) {
+  const { metaPropio } = useMensajeria();
   const { usuarioEditar } = useUsuario();
   const [d, setD] = useState({ nombre: u.nombre, telefono: u.telefono || '', rol: u.rol, activo: u.activo, wechatiaId: u.wechatiaId || '' });
   const [err, setErr] = useState(''); const [enviando, setEnviando] = useState(false);
@@ -176,7 +179,7 @@ function FormEditar({ u, yo, onListo, onCancelar }: { u: IUsuario; yo: string; o
         <Input id="usrTel" etiqueta="Teléfono" placeholder="+56 9 …" value={d.telefono} onChange={(e) => setD({ ...d, telefono: e.target.value })} />
         <Select id="usrRol" etiqueta="Rol" opciones={ROLES} value={d.rol} disabled={soyYo} onChange={(e) => setD({ ...d, rol: e.target.value as RolAsset })}
           ayuda={soyYo ? 'No puedes quitarte el rol de administrador.' : undefined} />
-        <Input id="usrWc" etiqueta="Usuario en wechatia (ID)" placeholder="Opcional" value={d.wechatiaId} onChange={(e) => setD({ ...d, wechatiaId: e.target.value })} />
+        {!metaPropio && <Input id="usrWc" etiqueta="Usuario en wechatia (ID)" placeholder="Opcional" value={d.wechatiaId} onChange={(e) => setD({ ...d, wechatiaId: e.target.value })} />}
       </div>
       <Switch id="usrActivo" activo={d.activo} deshabilitado={soyYo} alCambiar={(v) => setD({ ...d, activo: v })} etiqueta="Activo"
         descripcion={soyYo ? 'No puedes desactivarte.' : 'Desactivado no puede entrar y se cierran sus sesiones abiertas.'} />

@@ -27,6 +27,9 @@ model Corredora {
   rut              String?              @unique
   /// siguiente número del código de propiedad (PF-1001, PF-1002…); se toma con UPDATE … RETURNING (atómico)
   siguienteCodigo  Int                  @default(1001) @map("siguiente_codigo")
+  /// quién maneja los mensajes (WhatsApp, Messenger, Instagram, Lead Ads) de la corredora: wechatia (lo de siempre) o
+  /// asset-channels (Meta propio). Lo cambia soporte desde asset-admin; el escritorio muestra los botones que corresponden.
+  mensajeria       ProveedorMensajeria  @default(WECHATIA)
   creadoEn         DateTime             @default(now()) @map("creado_en")
   actualizadoEn    DateTime             @updatedAt @map("actualizado_en")
   usuarios         Usuario[]
@@ -57,6 +60,13 @@ model Corredora {
   @@map("corredoras")
 }
 
+enum ProveedorMensajeria {
+  WECHATIA
+  CANALES
+
+  @@map("proveedor_mensajeria")
+}
+
 enum Rol {
   ADMIN
   CORREDOR
@@ -67,34 +77,34 @@ enum Rol {
 /// Persona que inicia sesión en la app. El email es único en todo el sistema (se guarda en minúsculas).
 /// Reemplaza a los «corredores» que la app guardaba en cada equipo: el captador de una propiedad es un usuario.
 model Usuario {
-  id             String               @id @default(uuid()) @db.Uuid
-  corredoraId    String               @map("corredora_id") @db.Uuid
-  email          String               @unique
-  nombre         String
-  hashClave      String               @map("hash_clave")
-  rol            Rol                  @default(CORREDOR)
-  activo         Boolean              @default(true)
-  telefono       String?
+  id               String               @id @default(uuid()) @db.Uuid
+  corredoraId      String               @map("corredora_id") @db.Uuid
+  email            String               @unique
+  nombre           String
+  hashClave        String               @map("hash_clave")
+  rol              Rol                  @default(CORREDOR)
+  activo           Boolean              @default(true)
+  telefono         String?
   /// usuario de wechatia al que corresponde (para tomar el «propietario» de cada contacto allá)
-  wechatiaId     String?              @map("wechatia_id")
-  wechatiaNombre String?              @map("wechatia_nombre")
-  ultimoIngreso  DateTime?            @map("ultimo_ingreso")
+  wechatiaId       String?              @map("wechatia_id")
+  wechatiaNombre   String?              @map("wechatia_nombre")
+  ultimoIngreso    DateTime?            @map("ultimo_ingreso")
   /// la clave la puso el administrador (o es la inicial): al entrar, la app le pide crear una propia
-  debeCambiarClave Boolean          @default(false) @map("debe_cambiar_clave")
-  creadoEn       DateTime             @default(now()) @map("creado_en")
-  actualizadoEn  DateTime             @updatedAt @map("actualizado_en")
-  corredora      Corredora            @relation(fields: [corredoraId], references: [id], onDelete: Restrict)
-  sesiones       Sesion[]
-  captaciones    Propiedad[]          @relation("captador")
-  negocios       Negocio[]            @relation("negocioCorredor")
-  eventos        Evento[]             @relation("eventoCorredor")
-  leads          Lead[]               @relation("leadCorredor")
-  firmasEnviadas Firma[]              @relation("firmaEnviadaPor")
-  conexiones     Conexion[]           @relation("conexionUsuario")
-  conversaciones AgenteConversacion[]
-  registroAgente AgenteRegistro[]
-  waVinculo      WaVinculo?
-  waEntrantes    WaEntrante[]
+  debeCambiarClave Boolean              @default(false) @map("debe_cambiar_clave")
+  creadoEn         DateTime             @default(now()) @map("creado_en")
+  actualizadoEn    DateTime             @updatedAt @map("actualizado_en")
+  corredora        Corredora            @relation(fields: [corredoraId], references: [id], onDelete: Restrict)
+  sesiones         Sesion[]
+  captaciones      Propiedad[]          @relation("captador")
+  negocios         Negocio[]            @relation("negocioCorredor")
+  eventos          Evento[]             @relation("eventoCorredor")
+  leads            Lead[]               @relation("leadCorredor")
+  firmasEnviadas   Firma[]              @relation("firmaEnviadaPor")
+  conexiones       Conexion[]           @relation("conexionUsuario")
+  conversaciones   AgenteConversacion[]
+  registroAgente   AgenteRegistro[]
+  waVinculo        WaVinculo?
+  waEntrantes      WaEntrante[]
 
   @@index([corredoraId])
   @@map("usuarios")
@@ -950,19 +960,58 @@ model WaEntrante {
   @@map("wa_entrantes")
 }
 
+/// Acciones del asistente de WhatsApp de un corredor que fallaron por un error del servidor (no por falta de datos): soporte las
+/// reintenta desde asset-admin y el asistente sigue la conversación como si nada hubiera pasado.
+model WaFallo {
+  id             BigInt    @id @default(autoincrement())
+  corredoraId    String    @map("corredora_id") @db.Uuid
+  usuarioId      String    @map("usuario_id") @db.Uuid
+  /// el asistente con el que hablaba (pedro, juanita, diego, fernanda)
+  persona        String
+  herramienta    String
+  args           Json
+  /// lo que escribió o dijo el corredor en ese turno (por ejemplo «sí»)
+  texto          String
+  adjuntos       Json      @default("[]")
+  /// la conversación con ese asistente hasta ese turno (incluido): para volver a ese punto al reintentar
+  hilo           Json
+  error          String
+  /// pendiente | reintentando | resuelto | fallido_de_nuevo | descartado
+  estado         String    @default("pendiente")
+  /// veces que falló en ese mismo turno
+  intentos       Int       @default(1)
+  creadoEn       DateTime  @default(now()) @map("creado_en")
+  actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
+  reintentadoEn  DateTime? @map("reintentado_en")
+  reintentadoPor String?   @map("reintentado_por")
+
+  @@index([corredoraId, estado, creadoEn])
+  @@index([usuarioId, herramienta, estado])
+  @@map("wa_fallos")
+}
+
 /// Uso de IA del servidor por corredora (para cobrarlo después): para qué, modelo y tokens.
 model IaConsumo {
-  id          BigInt   @id @default(autoincrement())
-  corredoraId String   @map("corredora_id") @db.Uuid
-  uso         String
-  modelo      String
-  entrada     Int      @default(0)
-  salida      Int      @default(0)
-  creadoEn    DateTime @default(now()) @map("creado_en")
+  id             BigInt   @id @default(autoincrement())
+  corredoraId    String   @map("corredora_id") @db.Uuid
+  /// quién consumió (si se sabe: el corredor que habló con el asistente, usó la IA de la app o dictó una propiedad)
+  usuarioId      String?  @map("usuario_id") @db.Uuid
+  uso            String
+  modelo         String
+  /// la clave de la API usada, solo como «sk-ant-…x9Qa» (nunca entera)
+  clave          String?
+  entrada        Int      @default(0)
+  salida         Int      @default(0)
+  /// tokens leídos de / escritos en la caché de prompts (se cobran aparte de «entrada»)
+  cacheLectura   Int      @default(0) @map("cache_lectura")
+  cacheEscritura Int      @default(0) @map("cache_escritura")
+  creadoEn       DateTime @default(now()) @map("creado_en")
 
   corredora Corredora @relation(fields: [corredoraId], references: [id], onDelete: Cascade)
 
   @@index([corredoraId, creadoEn])
+  @@index([usuarioId, creadoEn])
+  @@index([creadoEn])
   @@map("ia_consumo")
 }
 
@@ -1047,4 +1096,24 @@ model EnlaceCorto {
 
   @@index([expiraEn])
   @@map("enlaces_cortos")
+}
+
+/// Eventos que entrega asset-channels (integraciones propias con Meta): mensajes de WhatsApp/Messenger/Instagram, estados,
+/// leads de Lead Ads y cambios de conexión. El id es el del evento en channels: si lo reintenta, no se guarda dos veces.
+/// procesado_en: cuando la API ya lo llevó a su lugar (lead, conversación…); null = pendiente.
+model EventoCanal {
+  id          String    @id @db.Uuid
+  corredoraId String    @map("corredora_id") @db.Uuid
+  tipo        String
+  datos       Json
+  creadoEn    DateTime  @map("creado_en")
+  recibidoEn  DateTime  @default(now()) @map("recibido_en")
+  procesadoEn DateTime? @map("procesado_en")
+  error       String?
+  /// intentos fallidos (se deja de reintentar a los 5)
+  intentos    Int       @default(0)
+
+  @@index([corredoraId, recibidoEn])
+  @@index([procesadoEn, creadoEn])
+  @@map("eventos_canales")
 }

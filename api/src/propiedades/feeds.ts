@@ -5,7 +5,7 @@
 // viejas dejan de funcionar al instante). La clave vive en la colección «feeds_portales» de registros, que la API de
 // registros no expone (solo este servicio la lee y la escribe).
 // Entra al feed lo que la corredora publicó en ese portal (propiedades.portales[portal][operación].status = en_feed | publicada),
-// no archivado, con precio, comuna y tipo, y que no esté vendido, arrendado ni retirado de la venta. Nunca salen datos del propietario.
+// no archivado, con precio, comuna, tipo y datos de contacto (nombre, correo y teléfono), y que no esté vendido, arrendado ni retirado de la venta. Nunca salen datos del propietario.
 import { randomBytes } from 'node:crypto';
 import { Controller, Get, Header, NotFoundException, Param, Post } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -66,7 +66,14 @@ function contactoDe(p: PropiedadFeed, general: Contacto): Contacto {
   const k = p.captador;
   if (!k?.email) return general;
   const tel = k.telefono?.trim() || '';
-  return { nombre: k.nombre, email: k.email, whatsapp: tel && esMovil(tel) ? tel : '', telefono: tel && !esMovil(tel) ? tel : '' };
+  // el captador sin teléfono usa los de la corredora: el aviso siempre lleva a quién llamar
+  if (!tel) return { nombre: k.nombre, email: k.email, whatsapp: general.whatsapp, telefono: general.telefono };
+  return { nombre: k.nombre, email: k.email, whatsapp: esMovil(tel) ? tel : '', telefono: esMovil(tel) ? '' : tel };
+}
+
+/** datos mínimos de contacto de un aviso: nombre, correo y un teléfono o WhatsApp */
+export function contactoCompleto(c: Contacto) {
+  return !!(c.nombre?.trim() && c.email?.trim() && (c.whatsapp?.trim() || c.telefono?.trim()));
 }
 
 /** El XML del feed: una propiedad por operación publicada en ese portal. Exportada para probarla sin base de datos. */
@@ -83,6 +90,7 @@ export function construirFeed(portal: string, propiedades: PropiedadFeed[], gene
       const moneda = op === 'venta' ? p.monedaVenta : p.monedaArriendo;
       if (!precio || !TIPO_FEED[p.tipo] || !p.comuna) continue;
       const c = contactoDe(p, general);
+      if (!contactoCompleto(c)) continue; // sin datos de contacto no se publica
       const fotos = p.fotos.map((f) => f.url).filter((u) => /^https:\/\//.test(u));
       const area = (tag: string, v: unknown) => (num(v) != null ? `<${tag} unit="m2">${cd(num(v))}</${tag}>` : '');
       const entero = (tag: string, v: unknown) => (Number.isInteger(num(v)) && Number(v) > 0 ? `<${tag}>${cd(num(v))}</${tag}>` : '');

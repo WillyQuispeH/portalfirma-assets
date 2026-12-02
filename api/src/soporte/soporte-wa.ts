@@ -4,8 +4,11 @@
 //  · GET  /soporte/wa/resumen?corredoraId=               números y problemas: vínculos, mensajes sin tomar, envíos que fallaron, pausas;
 //  · GET  /soporte/wa/clientes?corredoraId=&q=&filtro=   las conversaciones de clientes con Sofía / Tomás (todas, solo pausadas);
 //  · GET  /soporte/wa/clientes/:telefono?corredoraId=    una conversación completa (lo último que habló el asistente y todo lo del lead);
+//  · GET  /soporte/wa/fallos?corredoraId=                acciones del asistente que fallaron por un error del servidor;
+//  · POST /soporte/wa/fallos/:id/reintentar              { corredoraId } las repite y el asistente sigue la conversación como si nada;
+//  · POST /soporte/wa/fallos/:id/descartar               { corredoraId } las da por atendidas;
 //  · POST /soporte/wa/pausa                              pausa o reanuda al asistente en un número (la única acción: se deshace sola).
-import { BadRequestException, Body, Controller, Get, Injectable, Logger, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Logger, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -13,6 +16,7 @@ import { ZodPipe } from '../comun/zod.pipe';
 import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { telNorm } from '../whatsapp/comun';
 import { SoporteService } from './soporte';
+import { FallosWaService } from '../whatsapp/fallos';
 
 const DIA = 24 * 3600 * 1000;
 const corredoraQ = z.object({ corredoraId: z.uuid() });
@@ -214,7 +218,26 @@ export class SoporteWaController {
   constructor(
     private readonly s: SoporteWaService,
     private readonly soporte: SoporteService,
+    private readonly fallos: FallosWaService,
   ) {}
+
+  @Get('fallos')
+  async listaFallos(@UsuarioActual() u: UsuarioToken, @Query(new ZodPipe(corredoraQ)) q: z.infer<typeof corredoraQ>) {
+    await this.soporte.exigir(u);
+    return this.fallos.lista(q.corredoraId);
+  }
+
+  @Post('fallos/:id/reintentar')
+  @HttpCode(200)
+  async reintentarFallo(@UsuarioActual() u: UsuarioToken, @Param('id') id: string, @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>) {
+    return this.fallos.reintentar(b.corredoraId, id, await this.soporte.exigir(u));
+  }
+
+  @Post('fallos/:id/descartar')
+  @HttpCode(200)
+  async descartarFallo(@UsuarioActual() u: UsuarioToken, @Param('id') id: string, @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>) {
+    return this.fallos.descartar(b.corredoraId, id, await this.soporte.exigir(u));
+  }
 
   @Get('resumen')
   async resumen(@UsuarioActual() u: UsuarioToken, @Query(new ZodPipe(corredoraQ)) q: z.infer<typeof corredoraQ>) {

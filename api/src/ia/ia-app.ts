@@ -89,7 +89,7 @@ export class IaAppController {
         messages: b.messages as Anthropic.Beta.BetaMessageParam[],
         ...(b.tools?.length ? { tools: b.tools as Anthropic.Beta.BetaTool[] } : {}),
         ...ajustes[b.tarea],
-      });
+      }, u.sub);
       return { model: r.model, content: r.content, stop_reason: r.stop_reason, usage: r.usage };
     } catch (e) {
       if (e instanceof SinIaError) throw new ServiceUnavailableException({ message: e.message, codigo: 'SIN_IA' });

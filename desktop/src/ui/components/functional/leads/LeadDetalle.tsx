@@ -98,6 +98,9 @@ export default function LeadDetalle({ id, datos, version, alCambiar }: ILeadDeta
   const [ficha, setFicha] = useState(leerFicha);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // sugerencias de respuesta (2, con el contexto de la conversación): se piden con el botón «Sugerir» y se eligen para editarlas
+  const [sugs, setSugs] = useState<{ texto: string; enfoque: string }[]>([]);
+  const [pidiendo, setPidiendo] = useState(false);
   // comandos «/»: tarjetas privadas del chat y las plantillas del usuario (viven en el servidor)
   const [tarjetas, setTarjetas] = useState<ITarjeta[]>([]);
   const [plantillas, setPlantillas] = useState<IPlantilla[]>([]);
@@ -112,7 +115,7 @@ export default function LeadDetalle({ id, datos, version, alCambiar }: ILeadDeta
     try { const x = await leadService.obtener(id); if (idRef.current === id) { setL(x); setError(''); } }
     catch (e) { if (idRef.current === id) setError((e as Error).message); }
   };
-  useEffect(() => { setL(null); setTexto(''); setTarjetas([]); void cargar(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setL(null); setTexto(''); setTarjetas([]); setSugs([]); void cargar(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { leadService.plantillas().then((r) => { setPlantillas(r.plantillas); versionPl.current = r.version; }).catch(() => { /* sin plantillas: los comandos igual funcionan */ }); }, []);
   useEffect(() => { if (l) void cargar(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps -- la lista se recargó
 
@@ -225,6 +228,15 @@ export default function LeadDetalle({ id, datos, version, alCambiar }: ILeadDeta
     } catch (e) { toast((e as Error).message, 6000); }
     finally { setEnviando(false); }
   };
+  const sugerir = async () => {
+    if (pidiendo || enviando) return;
+    setPidiendo(true);
+    try { const r = await leadService.sugerencias(l.id); setSugs(r.sugerencias); if (!r.sugerencias.length) toast('No encontré qué sugerir ahora.', 4000); }
+    catch (e) { toast((e as Error).message, 6000); }
+    finally { setPidiendo(false); }
+  };
+  /** la sugerencia pasa a la caja para revisarla o retocarla; no se envía sola */
+  const usarSugerencia = (t: string) => { setTexto(t); setSugs([]); setTimeout(() => { caja.current?.focus(); caja.current?.setSelectionRange(t.length, t.length); }, 0); };
   const teclas = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (sug.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((act + 1) % sug.length); return; }
@@ -284,10 +296,24 @@ export default function LeadDetalle({ id, datos, version, alCambiar }: ILeadDeta
             ? <p className="tw:m-0 tw:flex tw:items-center tw:gap-2 tw:px-1 tw:py-1.5 tw:text-[12.5px] tw:text-muted"><Icono nombre="lock" tam={13} /> {bloqueo}</p>
             : <>
               <MenuComandos items={sug} activo={act} alElegir={(n) => elegir(n, false)} />
+              {sugs.length > 0 && (
+                <div id="ldSugs" className="tw:flex tw:flex-col tw:gap-1.5 tw:px-1 tw:pb-1">
+                  <span className="tw:flex tw:items-center tw:gap-1.5 tw:text-[11.5px] tw:font-semibold tw:text-muted"><Icono nombre="sparkle" tam={12} /> Sugerencias · elige una para editarla</span>
+                  {sugs.map((s, i) => (
+                    <button key={i} type="button" data-kv="sugerencia" onClick={() => usarSugerencia(s.texto)}
+                      className="tw:flex tw:w-full tw:cursor-pointer tw:flex-col tw:gap-0.5 tw:rounded-control tw:border tw:border-solid tw:border-edge tw:bg-card tw:px-3 tw:py-2 tw:text-left tw:font-[inherit] tw:text-[13.5px] tw:text-text tw:hover:bg-hover">
+                      {s.enfoque && <b className="tw:text-[11.5px] tw:text-muted">{s.enfoque}</b>}
+                      <span className="tw:whitespace-pre-wrap">{s.texto}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="tw:flex tw:items-end tw:gap-2">
                 <textarea id="ldRespTx" ref={caja} rows={1} value={texto} onChange={(e) => { setTexto(e.target.value); setPos(e.target.selectionStart); setIdx(0); }} onSelect={(e) => setPos(e.currentTarget.selectionStart)} onKeyDown={teclas} disabled={enviando}
                   placeholder={`Escríbele a ${nombreDe(l)}… (/ para comandos)`} aria-label={`Mensaje para ${nombreDe(l)}`}
                   className="tw:block tw:flex-1 tw:min-h-10 tw:max-h-40 tw:m-0 tw:px-4 tw:py-2.5 tw:rounded-[22px] tw:border-0 tw:bg-card tw:text-[15px] tw:leading-snug tw:text-text tw:placeholder:text-muted tw:font-[inherit] tw:resize-none tw:field-sizing-content tw:shadow-none tw:focus:outline-none tw:focus:ring-0" />
+                <Boton id="ldSugerir" variante="secundario" tamano="md" icono="sparkle" cargando={pidiendo} disabled={enviando} onClick={() => void sugerir()}
+                  className="tw:h-10 tw:w-10 tw:shrink-0 tw:rounded-full tw:px-0" title="Sugerir respuestas (la IA propone 2 según la conversación)" aria-label="Sugerir respuestas" />
                 <Boton id="ldRespOk" tamano="md" icono={salida ? CANALES[salida].icono : 'arrowR'} cargando={enviando} disabled={!texto.trim()} onClick={() => void enviar()}
                   className="tw:h-10 tw:shrink-0 tw:rounded-[22px] tw:px-4"
                   title={[salida ? `Sale por ${CANALES[salida].nombre}` : '', fuera24 ? 'No ha escrito por WhatsApp en 24 h: saldrá la plantilla de primer contacto y tu mensaje quedará pendiente hasta que responda.' : ''].filter(Boolean).join(' · ') || undefined}>Enviar</Boton>

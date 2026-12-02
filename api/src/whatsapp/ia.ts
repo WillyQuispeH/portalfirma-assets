@@ -2,7 +2,8 @@
 // (conversación con herramientas), el retoque de los mensajes de postventa y el análisis de leads del observador.
 //  · La clave es de la plataforma: IA_CLAVE en el .env del servidor (la app nunca la ve). Sin ella, `disponible()` es
 //    false y cada asistente hace lo suyo sin IA (avisar al corredor, enviar el texto sin retocar…).
-//  · Cada llamada queda en ia_consumo (corredora, uso, modelo, tokens) para cobrarla después.
+//  · Cada llamada queda en ia_consumo (corredora, usuario si se sabe, uso, modelo, tokens —con los de caché— y la clave usada,
+//    solo sus últimos caracteres) para cobrarla y para ver quién consume (asset-admin › Consumo de IA).
 //  · Respaldo ante un rechazo de los filtros de seguridad: `fallbacks: "default"` (el servidor de Anthropic reintenta
 //    con otro modelo dentro de la misma llamada).
 //  · Fuera de producción, IA_URL apunta a otra dirección (las pruebas levantan una IA falsa).
@@ -35,6 +36,8 @@ export class IaService {
   private readonly cliente: Anthropic | null;
   private readonly modelo: string;
   private readonly prod: boolean;
+  /** cómo se identifica la clave en el consumo: «sk-ant-…x9Qa» (nunca la clave entera) */
+  private readonly claveRef: string | null;
   /** solo fuera de producción: IA falsa de una corredora de prueba (wechatia de prueba con datos.iaBase) */
   private readonly deprueba = new Map<string, Anthropic>();
 
@@ -46,6 +49,7 @@ export class IaService {
     const url = config.get('IA_URL', { infer: true });
     this.prod = config.get('NODE_ENV', { infer: true }) === 'production';
     this.modelo = config.get('IA_MODELO', { infer: true });
+    this.claveRef = clave ? `${clave.slice(0, 7)}…${clave.slice(-4)}` : null;
     this.cliente = clave
       ? new Anthropic({ apiKey: clave, maxRetries: 2, timeout: 90_000, ...(url && !this.prod ? { baseURL: url } : {}) })
       : null;
@@ -77,6 +81,7 @@ export class IaService {
     uso: string,
     p: Omit<Anthropic.Beta.MessageCreateParamsNonStreaming, 'model' | 'betas' | 'fallbacks'>,
     modelo = this.modelo,
+    usuarioId?: string | null,
   ) {
     const cliente = await this.clienteDe(corredoraId);
     if (!cliente) throw new SinIaError();
@@ -93,10 +98,14 @@ export class IaService {
       .create({
         data: {
           corredoraId,
-          uso,
+          usuarioId: usuarioId || null,
+          uso: uso.slice(0, 80),
           modelo: String(r.model || this.modelo).slice(0, 80),
+          clave: this.claveRef,
           entrada: r.usage?.input_tokens ?? 0,
           salida: r.usage?.output_tokens ?? 0,
+          cacheLectura: r.usage?.cache_read_input_tokens ?? 0,
+          cacheEscritura: r.usage?.cache_creation_input_tokens ?? 0,
         },
       })
       .catch((e: Error) => this.log.warn(`consumo: ${e.message}`));
@@ -109,8 +118,9 @@ export class IaService {
     uso: string,
     modelo: string,
     p: Omit<Anthropic.Beta.MessageCreateParamsNonStreaming, 'model' | 'betas' | 'fallbacks'>,
+    usuarioId?: string | null,
   ) {
-    return this.llamar(corredoraId, uso, p, modelo);
+    return this.llamar(corredoraId, uso, p, modelo, usuarioId);
   }
 
   private texto(r: Anthropic.Beta.BetaMessage) {
@@ -127,6 +137,8 @@ export class IaService {
    */
   async conversar(o: {
     corredoraId: string;
+    /** quién consume (si se sabe), para el consumo por usuario */
+    usuarioId?: string | null;
     uso: string;
     sistema: string;
     historial: TurnoIa[];
@@ -142,7 +154,7 @@ export class IaService {
         output_config: { effort: 'low' },
         tools: o.herramientas,
         messages: mensajes,
-      });
+      }, undefined, o.usuarioId);
       if (r.stop_reason === 'refusal') return '';
       const usos = r.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
       if (r.stop_reason !== 'tool_use' || !usos.length) return this.texto(r);
@@ -156,6 +168,7 @@ export class IaService {
         } catch (e) {
           salida = { error: (e as Error).message };
           error = true;
+          Logger.warn(`herramienta ${u.name} falló: ${(e as Error).message}`, 'IaWhatsapp');
         }
         resultados.push({
           type: 'tool_result',
@@ -172,6 +185,7 @@ export class IaService {
   /** Un pedido que devuelve un objeto JSON (análisis de un lead). */
   async json(o: {
     corredoraId: string;
+    usuarioId?: string | null;
     uso: string;
     sistema: string;
     usuario: string;
@@ -181,7 +195,7 @@ export class IaService {
       system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
       output_config: { effort: 'low' },
       messages: [{ role: 'user', content: o.usuario }],
-    });
+    }, undefined, o.usuarioId);
     const t = this.texto(r)
       .replace(/^```(json)?|```$/g, '')
       .trim();
@@ -193,6 +207,7 @@ export class IaService {
   /** Lee un documento o foto (bloques de imagen/PDF + instrucción) y devuelve un objeto JSON (evaluación del arrendatario). */
   async leerDocumento(o: {
     corredoraId: string;
+    usuarioId?: string | null;
     uso: string;
     sistema: string;
     contenido: Anthropic.Beta.BetaContentBlockParam[];
@@ -202,7 +217,7 @@ export class IaService {
       system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
       output_config: { effort: 'low' },
       messages: [{ role: 'user', content: o.contenido }],
-    });
+    }, undefined, o.usuarioId);
     const t = this.texto(r)
       .replace(/^```(json)?|```$/g, '')
       .trim();
@@ -212,7 +227,7 @@ export class IaService {
   }
 
   /** Un texto corto (reescribir un mensaje), con tiempo máximo: si tarda, lanza y se usa el texto original. */
-  async redactar(o: { corredoraId: string; uso: string; sistema: string; usuario: string; ms?: number }) {
+  async redactar(o: { corredoraId: string; usuarioId?: string | null; uso: string; sistema: string; usuario: string; ms?: number }) {
     let reloj: NodeJS.Timeout | undefined;
     const tope = new Promise<never>((_, rej) => {
       reloj = setTimeout(() => rej(new Error('tiempo')), o.ms ?? 8000);
@@ -224,7 +239,7 @@ export class IaService {
           system: o.sistema,
           output_config: { effort: 'low' },
           messages: [{ role: 'user', content: o.usuario }],
-        }),
+        }, undefined, o.usuarioId),
         tope,
       ]);
       return this.texto(r);

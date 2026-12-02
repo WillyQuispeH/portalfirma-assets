@@ -86,7 +86,7 @@ export class PropiedadesAccionesService {
   /** el dictado (texto) → campos de la ficha, qué falta y las dudas. No guarda nada. */
   async dictar(u: UsuarioToken, texto: string, previo?: CamposDictado | null) {
     try {
-      return await this.dictado.extraer(u.corredoraId, { texto, previo: previo ?? null });
+      return await this.dictado.extraer(u.corredoraId, { texto, previo: previo ?? null, usuarioId: u.sub });
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }

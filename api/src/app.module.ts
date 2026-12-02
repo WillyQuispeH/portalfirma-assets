@@ -82,8 +82,11 @@ import { EvaluacionController, EvaluacionService } from './whatsapp/evaluacion';
 import { ConfirmacionVisitaController, ConfirmacionVisitaService } from './whatsapp/confirmacion-visita';
 import { RecordatorioVisitaService } from './whatsapp/recordatorio-visita';
 import { SoporteController, SoporteService } from './soporte/soporte';
+import { SoporteMetaController, SoporteMetaService } from './soporte/soporte-meta';
 import { IncidenciasController, IncidenciasService } from './soporte/incidencias';
 import { SoporteWaController, SoporteWaService } from './soporte/soporte-wa';
+import { SoporteIaController, SoporteIaService } from './soporte/soporte-ia';
+import { FallosWaService } from './whatsapp/fallos';
 import { SoportePersonasController, SoportePersonasService } from './soporte/soporte-personas';
 import { SoporteNegociosController, SoporteNegociosService } from './soporte/soporte-negocios';
 import { SoportePlantillasController, SoportePlantillasService } from './soporte/soporte-plantillas';
@@ -104,8 +107,12 @@ import { PersonasAccionesService } from './personas/personas-acciones';
 import { AgendaAccionesController, AgendaAccionesService } from './agenda/agenda-acciones';
 import { LeadsAccionesController, LeadsAccionesService } from './leads/leads-acciones';
 import { AnalisisLeadService } from './leads/analisis-lead';
+import { SugerenciasController, SugerenciasService } from './leads/sugerencias';
 import { CorredorPerfilController, CorredorPerfilService } from './usuarios/corredor-perfil';
 import { PortalInmobiliarioController, PortalInmobiliarioService } from './conexiones/portal-inmobiliario';
+import { CanalesEventosController, CanalesMetaController, ChannelsService } from './canales/channels';
+import { ProcesarCanalesService } from './canales/procesar';
+import { ChannelsHttp } from './canales/channels-http';
 
 @Module({
   imports: [
@@ -118,6 +125,7 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
     ArchivosModule,
   ],
   controllers: [
+    SoporteMetaController,
     DominioIaController,
     PlantillasDocController,
     TiposDocumentoController,
@@ -176,6 +184,7 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
     SoporteController,
     IncidenciasController,
     SoporteWaController,
+    SoporteIaController,
     SoportePersonasController,
     SoporteNegociosController,
     SoportePlantillasController,
@@ -188,8 +197,11 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
     PropiedadesAccionesController,
     AgendaAccionesController,
     LeadsAccionesController,
+    SugerenciasController,
     CorredorPerfilController,
     PortalInmobiliarioController,
+    CanalesMetaController,
+    CanalesEventosController,
   ],
   // el límite de intentos va antes que la sesión: un login fallido también cuenta
   providers: [
@@ -264,8 +276,11 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
     ConfirmacionVisitaService,
     RecordatorioVisitaService,
     SoporteService,
+    SoporteMetaService,
     IncidenciasService,
     SoporteWaService,
+    SoporteIaService,
+    FallosWaService,
     SoportePersonasService,
     SoporteNegociosService,
     SoportePlantillasService,
@@ -284,8 +299,12 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
     AgendaAccionesService,
     LeadsAccionesService,
     AnalisisLeadService,
+    SugerenciasService,
     CorredorPerfilService,
     PortalInmobiliarioService,
+    ChannelsService,
+    ChannelsHttp,
+    ProcesarCanalesService,
   ],
 })
 export class AppModule {}

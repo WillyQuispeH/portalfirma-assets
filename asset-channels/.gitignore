@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Credenciales: .env (desarrollo) y .env.production nunca se suben
+.env
+.env.*
+
+!.env.example
+
+# dirección pública de ngrok lista (la crea yarn publica)
+.publica-lista

@@ -2,9 +2,10 @@
 // de cada uno). Hecha con el kit: Layout (cabecera y barra), Boton, Buscador, Tabs, Card, Tabla, Avatar, Badge y EstadoVacio.
 // «Nueva persona» abre FormPersona (controlador.tsx); el detalle, FichaPersona (Inmo.abrirPersona en inmo.js).
 // Los id cQ, cRol (con data-r en cada rol), cNew, cTabla y data-c en cada fila los usan las pruebas e2e y Aprende.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePersonas } from '../../../store/hooks/usePersonas.hook';
-import { abrirPersona } from '../../../utils/app';
+import { abrirPersona, toast } from '../../../utils/app';
+import { personaService } from '../../../store/services/persona.service';
 import Buscador from '../../ui/Buscador';
 import Layout from '../../ui/Layout';
 import Boton from '../../ui/Boton';
@@ -30,6 +31,19 @@ export default function Personas() {
   const { personas, propiedades, cargado, error, filtros: f, personasGetAll, personasSetFiltros } = usePersonas();
 
   useEffect(() => { personasGetAll(); }, [personasGetAll]);
+
+  // «Actualizar»: trae lo último del servidor y completa los nombres provisionales con el real del lead
+  const [actualizando, setActualizando] = useState(false);
+  const actualizar = async () => {
+    if (actualizando) return;
+    setActualizando(true);
+    try {
+      const r = await personaService.actualizar();
+      await personasGetAll();
+      toast(r.actualizadas ? `Se actualizaron ${r.actualizadas} ${r.actualizadas === 1 ? 'persona' : 'personas'}.` : 'Todo al día.', 3500);
+    } catch (e) { toast((e as Error).message, 6000); }
+    finally { setActualizando(false); }
+  };
 
   // cuántas propiedades tiene vinculadas cada persona
   const cuenta = useMemo(() => {
@@ -87,7 +101,10 @@ export default function Personas() {
       titulo="Personas"
       ilustracion={{ imagen: 'img/formas/personas.svg', tinte: '#6a2fe0' }}
       subtitulo={`${personas.length} en tu CRM · un registro por RUT, se reutiliza en cada contrato`}
-      acciones={<Boton id="cNew" icono="plus" onClick={() => abrirFormPersona()}>Nueva persona</Boton>}
+      acciones={<>
+        <Boton id="cSync" variante="secundario" icono="refresh" cargando={actualizando} onClick={() => void actualizar()}>Actualizar</Boton>
+        <Boton id="cNew" icono="plus" onClick={() => abrirFormPersona()}>Nueva persona</Boton>
+      </>}
       barra={<>
         <Buscador kit id="cQ" valor={f.q} alCambiar={(q) => personasSetFiltros({ q })} espera={180} placeholder="Buscar por nombre, RUT o correo" />
         <Tabs id="cRol" dato="r" etiqueta="Rol" opciones={roles} valor={f.rol} alCambiar={(rol) => personasSetFiltros({ rol })} className="tw:max-w-full tw:overflow-x-auto" />

@@ -4,21 +4,37 @@
 //  · GET /soporte/yo                                  { soporte: true } (403 si no es de soporte);
 //  · GET /soporte/corredoras                          todas las corredoras, con cuántos usuarios y actividad reciente;
 //  · GET /soporte/usuarios?corredoraId=               los usuarios de una corredora, su WhatsApp y su actividad con el Agente;
+//  · PUT /soporte/usuarios/clave                      { usuarioId, clave? } clave nueva (temporal: debe cambiarla al entrar) y cierra sus sesiones;
 //  · GET /soporte/conversaciones?usuarioId=           las conversaciones del Agente de ese usuario (sin el contenido);
 //  · GET /soporte/conversaciones/:id?usuarioId=       una conversación completa;
 //  · GET /soporte/hilos?usuarioId=                    lo que habló por WhatsApp con cada asistente (Pedro, Juanita, Diego, Fernanda);
 //  · GET /soporte/registro?usuarioId=&limite=         lo que hizo el Agente (cada herramienta que cambió algo).
-import { Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, Param, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Param,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZodPipe } from '../comun/zod.pipe';
 import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { idDoc } from '../comun/asignados';
+import { hashClave } from '../auth/clave';
 import type { Env } from '../config/env';
 
 const usuarioQ = z.object({ usuarioId: z.uuid() });
 const corredoraQ = z.object({ corredoraId: z.uuid() });
+const claveB = z.object({ usuarioId: z.uuid(), clave: z.string().min(8, 'La clave debe tener al menos 8 caracteres.').max(100).optional() });
 const registroQ = z.object({ usuarioId: z.uuid(), limite: z.coerce.number().int().min(1).max(500).default(200) });
 const DIAS = 7 * 24 * 3600 * 1000;
 
@@ -45,7 +61,7 @@ export class SoporteService {
 
   async corredoras() {
     const desde = new Date(Date.now() - DIAS);
-    const cs = await this.db.corredora.findMany({ orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } });
+    const cs = await this.db.corredora.findMany({ orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, rut: true, mensajeria: true } });
     const us = await this.db.usuario.groupBy({ by: ['corredoraId', 'activo'], _count: { _all: true } });
     const ultimo = await this.db.usuario.groupBy({ by: ['corredoraId'], _max: { ultimoIngreso: true } });
     const convs = await this.db.agenteConversacion.groupBy({
@@ -56,11 +72,24 @@ export class SoporteService {
     return cs.map((c) => ({
       id: c.id,
       nombre: c.nombre,
+      rut: c.rut,
+      mensajeria: c.mensajeria,
       usuarios: us.filter((x) => x.corredoraId === c.id).reduce((n, x) => n + x._count._all, 0),
       activos: us.find((x) => x.corredoraId === c.id && x.activo)?._count._all ?? 0,
       ultimoIngreso: ultimo.find((x) => x.corredoraId === c.id)?._max.ultimoIngreso?.toISOString() ?? null,
       conversaciones7d: convs.find((x) => x.corredoraId === c.id)?._count._all ?? 0,
     }));
+  }
+
+  /** soporte le pone una clave temporal a un usuario (la que escribe o una generada): al entrar debe crear una propia y se cierran sus sesiones */
+  async cambiarClave(correo: string, usuarioId: string, clave?: string) {
+    const u = await this.db.usuario.findUnique({ where: { id: usuarioId }, select: { id: true, email: true } });
+    if (!u) throw new NotFoundException('El usuario no existe.');
+    const nueva = clave ?? randomBytes(9).toString('base64url'); // 12 caracteres
+    await this.db.usuario.update({ where: { id: u.id }, data: { hashClave: await hashClave(nueva), debeCambiarClave: true } });
+    await this.db.sesion.updateMany({ where: { usuarioId: u.id, revocadaEn: null }, data: { revocadaEn: new Date() } });
+    this.log.warn(`${correo} cambió la clave de ${u.email}`);
+    return { usuarioId: u.id, email: u.email, claveTemporal: nueva };
   }
 
   async usuarios(corredoraId: string) {
@@ -166,6 +195,13 @@ export class SoporteController {
   async usuarios(@UsuarioActual() u: UsuarioToken, @Query(new ZodPipe(corredoraQ)) q: z.infer<typeof corredoraQ>) {
     await this.s.exigir(u);
     return this.s.usuarios(q.corredoraId);
+  }
+
+  @Put('usuarios/clave')
+  async clave(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(claveB)) b: z.infer<typeof claveB>) {
+    const correo = await this.s.exigir(u);
+    if (b.usuarioId === u.sub) throw new BadRequestException('Tu propia clave se cambia desde la app de Asset.');
+    return this.s.cambiarClave(correo, b.usuarioId, b.clave);
   }
 
   @Get('conversaciones')

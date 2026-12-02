@@ -31,6 +31,7 @@ import { useAcceso } from '../../../store/hooks/useAcceso.hook';
 import { useOficina, type TLuzPref } from '../../../store/hooks/useOficina.hook';
 import { useWhatsApp } from '../../../store/hooks/useWhatsApp.hook';
 import { useCuenta } from '../../../store/hooks/useCuenta.hook';
+import { useMensajeria } from '../../../store/hooks/useMensajeria.hook';
 import { IntegracionesContenido } from '../integraciones/Integraciones';
 import Usuarios from '../usuarios/Usuarios';
 import Metas from './Metas';
@@ -97,6 +98,7 @@ function MiWhatsApp() {
   const { estado: e, waCargar, waVincular, waDesvincular, waRevisarVinculo, waConfigurar } = useWhatsApp();
   const { usuario: cuentaPf } = useCuenta();
   const { usuario: yo } = useAcceso();
+  const { metaPropio } = useMensajeria();
   const [listo, setListo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => { waCargar().finally(() => setListo(true)); }, [waCargar]);
@@ -127,7 +129,7 @@ function MiWhatsApp() {
       <div id="cfgMiWa" className="tw:flex tw:flex-col tw:gap-4">
         {!listo ? <p className="tw:m-0 tw:text-sm tw:text-muted">Cargando…</p>
           : !e?.conectado ? (
-            <p className="tw:m-0 tw:text-sm tw:text-muted">El WhatsApp de la empresa aún no está conectado. {yo?.rol === 'ADMIN' ? 'Conéctalo en la pestaña Integraciones (wechatia).' : 'Pídele al administrador que lo conecte.'}</p>
+            <p className="tw:m-0 tw:text-sm tw:text-muted">El WhatsApp de la empresa aún no está conectado. {yo?.rol === 'ADMIN' ? (metaPropio ? 'Conéctalo en la pestaña Integraciones (botón «Conectar»).' : 'Conéctalo en la pestaña Integraciones (wechatia).') : 'Pídele al administrador que lo conecte.'}</p>
           ) : e.codigo ? (
             <div className="tw:flex tw:flex-col tw:gap-3">
               <p className="tw:m-0 tw:text-sm">Desde <b>tu celular</b>, envía este mensaje por WhatsApp al <b>{numero}</b>:</p>

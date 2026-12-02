@@ -68,7 +68,9 @@ function crear({ ml, ai, cambiarPropiedad }) {
     const fotos = (p.fotos || []).filter((u) => /^https:\/\//.test(u)).length;
     const titulo = String(p.tituloPortal || p.titulo || '').trim(); const desc = String(p.descripcion || '').trim();
     const precio = op === 'venta' ? p.precioVenta : p.precioArriendo; const viv = VIVIENDA.includes(p.tipo) || p.tipo === 'oficina';
-    const contacto = inmo.config().contacto || {};
+    const contacto = inmo.config().contacto || {}; const hay = (v) => !!String(v || '').trim();
+    // datos mínimos para publicar: a quién escriben los interesados (nombre, correo y un teléfono o WhatsApp)
+    const faltaContacto = [!hay(contacto.nombre) && 'nombre', !hay(contacto.email) && 'correo', !hay(contacto.whatsapp) && !hay(contacto.telefono) && 'WhatsApp o teléfono'].filter(Boolean);
     const items = [
       { id: 'precio', t: 'Precio', ok: !!precio?.valor, peso: 15, falta: `Falta el precio de ${op}.`, arreglo: 'ficha' },
       { id: 'direccion', t: 'Dirección y comuna', ok: !!(String(p.direccion || '').trim() && String(p.comuna || '').trim()), peso: 10, falta: 'Falta la dirección o la comuna.', arreglo: 'ficha' },
@@ -78,12 +80,12 @@ function crear({ ml, ai, cambiarPropiedad }) {
       { id: 'superficie', t: 'Superficie', ok: !!(p.supTotal || p.supUtil), peso: 10, falta: 'Falta la superficie en m².', arreglo: 'ficha' },
       ...(viv ? [{ id: 'programa', t: 'Dormitorios y baños', ok: p.dormitorios != null && p.banos != null, peso: 5, falta: 'Faltan dormitorios o baños.', arreglo: 'ficha' }] : []),
       ...(['departamento', 'oficina'].includes(p.tipo) ? [{ id: 'gc', t: 'Gastos comunes', ok: p.gastosComunes != null, peso: 5, falta: 'Faltan los gastos comunes.', arreglo: 'ficha' }] : []),
-      { id: 'contacto', t: 'WhatsApp de contacto', ok: !!String(contacto.whatsapp || '').trim(), peso: 5, falta: 'Configura el WhatsApp de la corredora (Portal Inmobiliario lo exige).', arreglo: 'contacto' },
+      { id: 'contacto', t: 'Datos de contacto', ok: !faltaContacto.length, peso: 5, falta: `Faltan los datos de contacto de la corredora: ${faltaContacto.join(', ')}.`, arreglo: 'contacto' },
     ];
     const total = items.reduce((s, x) => s + x.peso, 0);
     const pts = items.reduce((s, x) => s + (x.ok ? x.peso : x.parcial ? x.peso / 2 : 0), 0);
     const puntaje = Math.round(pts / total * 100);
-    const bloquea = items.filter((x) => !x.ok && ['precio', 'direccion'].includes(x.id) || (x.id === 'fotos' && !fotos)).map((x) => x.falta);
+    const bloquea = items.filter((x) => !x.ok && ['precio', 'direccion', 'contacto'].includes(x.id) || (x.id === 'fotos' && !fotos)).map((x) => x.falta);
     return { op, puntaje, nivel: puntaje >= 85 ? 'Excelente' : puntaje >= 65 ? 'Bueno' : puntaje >= 40 ? 'Mejorable' : 'Incompleto', items, bloquea, titulo, descripcion: desc, fotos };
   }
 

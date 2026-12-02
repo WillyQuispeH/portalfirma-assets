@@ -68,14 +68,14 @@ export class ExtraerFirmantesService {
   ) {}
 
   extraer(u: UsuarioToken, pdfBase64: string) {
-    return this.extraerPdf(u.corredoraId, pdfBase64);
+    return this.extraerPdf(u.corredoraId, pdfBase64, u.sub);
   }
 
   /**
    * Quién firma, el tipo de documento y a cuál tipo de Configuración › Documentos corresponde (con su firma y trámite): con eso se llenan
    * solos los formularios de firmantes. Lo usan la app de escritorio (POST /firmas-envio/firmantes) y WhatsApp.
    */
-  async extraerPdf(corredoraId: string, pdfBase64: string) {
+  async extraerPdf(corredoraId: string, pdfBase64: string, usuarioId?: string) {
     const catalogo = await this.tipos.lista(corredoraId).catch(() => [] as TipoDocumento[]);
     const buf = Buffer.from(pdfBase64.replace(/^data:[^,]*,/, ''), 'base64');
     if (buf.subarray(0, 4).toString() !== '%PDF') throw new BadRequestException('El archivo no es un PDF.');
@@ -84,6 +84,7 @@ export class ExtraerFirmantesService {
     try {
       j = await this.ia.leerDocumento({
         corredoraId,
+        usuarioId,
         uso: 'firmantes:lectura',
         sistema: sistemaCon(catalogo.map((c) => c.nombre)),
         contenido: [

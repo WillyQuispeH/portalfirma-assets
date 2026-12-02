@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-base-to-string --
    los datos de leads, negocios y eventos son JSON de la app y se leen campo a campo */
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma, type WaVinculo } from '@prisma/client';
+import { Prisma, type WaFallo, type WaVinculo } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActividadService } from '../comun/actividad.service';
@@ -305,11 +305,18 @@ ${cuerpo}`.slice(0, 3500));
     try {
       respuesta = await this.ia.conversar({
         corredoraId: v.corredoraId,
+        usuarioId: v.usuarioId,
         uso: 'equipo',
         sistema,
         historial: hilo,
         herramientas: [...HERRAMIENTAS, ...this.registro.todas()],
-        ejecutar: (n, a) => this.ejecutar(c, v, n, a),
+        ejecutar: (n, a) =>
+          this.ejecutarAnotando(c, v, n, a, {
+            persona,
+            hilo,
+            texto: [escrito, ...dichos].filter(Boolean).join('\n'),
+            adjuntos: nuevos.flatMap((m) => m.adjuntos).filter((u) => !ES_AUDIO.test(u)),
+          }),
         vueltas: 10,
       });
     } catch (e) {
@@ -363,6 +370,89 @@ ${cuerpo}`.slice(0, 3500));
   /** lo del corredor (sus leads, negocios, agenda) o todo, si es administrador */
   private mio(c: Ctx) {
     return c.admin ? {} : { corredorId: c.usuarioId };
+  }
+
+  /**
+   * Ejecuta la herramienta y, si falló por un error del servidor (excepción, o error al ejecutar lo ya confirmado), deja el
+   * fallo anotado en wa_fallos: soporte lo reintenta desde asset-admin (ver fallos.ts) y el asistente sigue como si nada.
+   * Lo que falta de datos o de confirmación NO es un fallo: es parte de la conversación.
+   */
+  private async ejecutarAnotando(
+    c: Ctx,
+    v: WaVinculo,
+    nombre: string,
+    a: Record<string, unknown>,
+    turno: { persona: string; hilo: TurnoIa[]; texto: string; adjuntos: string[] },
+  ): Promise<unknown> {
+    let r: unknown;
+    try {
+      r = await this.ejecutar(c, v, nombre, a);
+    } catch (e) {
+      await this.anotarFallo(c, nombre, a, turno, (e as Error).message);
+      throw e;
+    }
+    const err = r && typeof r === 'object' ? (r as { error?: unknown }).error : undefined;
+    if (a.confirmado === true && typeof err === 'string' && !/^(Primero hay que|El corredor todavía no confirmó|Los datos cambiaron)/.test(err))
+      await this.anotarFallo(c, nombre, a, turno, err);
+    return r;
+  }
+
+  private async anotarFallo(
+    c: Ctx,
+    herramienta: string,
+    args: Record<string, unknown>,
+    turno: { persona: string; hilo: TurnoIa[]; texto: string; adjuntos: string[] },
+    error: string,
+  ) {
+    try {
+      // el asistente puede insistir varias veces en el mismo turno: queda UNA fila por herramienta pendiente
+      const previa = await this.db.waFallo.findFirst({
+        where: { usuarioId: c.usuarioId, herramienta, estado: 'pendiente' },
+        orderBy: { id: 'desc' },
+      });
+      const datos = {
+        persona: turno.persona,
+        args: args as Prisma.InputJsonValue,
+        texto: turno.texto.slice(0, 4000),
+        adjuntos: turno.adjuntos as Prisma.InputJsonValue,
+        hilo: turno.hilo as unknown as Prisma.InputJsonValue,
+        error: error.slice(0, 1000),
+      };
+      if (previa && previa.texto === datos.texto) await this.db.waFallo.update({ where: { id: previa.id }, data: { ...datos, intentos: { increment: 1 } } });
+      else await this.db.waFallo.create({ data: { corredoraId: c.corredoraId, usuarioId: c.usuarioId, herramienta, ...datos } });
+    } catch (e) {
+      this.log.warn(`no pude anotar el fallo de ${herramienta}: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * Reintenta un fallo (lo pide soporte): vuelve la conversación al punto del fallo, arma de nuevo lo que el corredor ya había
+   * confirmado y repite su último mensaje; el asistente responde al corredor por WhatsApp como si nada hubiera pasado.
+   */
+  async reintentar(wa: Wechatia, f: WaFallo, v: WaVinculo) {
+    const u = await this.db.usuario.findUnique({ where: { id: v.usuarioId } });
+    if (!u) throw new Error('El usuario ya no existe.');
+    const datos = (v.datos ?? {}) as { hilos?: Record<string, TurnoIa[]> };
+    const hilo = Array.isArray(f.hilo) ? (f.hilo as unknown as TurnoIa[]) : [];
+    // atender() vuelve a agregar el último mensaje del corredor: el hilo se deja justo antes
+    const antes = hilo.slice(0, -1);
+    await this.db.waVinculo.update({
+      where: { usuarioId: v.usuarioId },
+      data: { datos: { ...datos, persona: f.persona, hilos: { ...(datos.hilos ?? {}), [f.persona]: antes } } as unknown as Prisma.InputJsonValue },
+    });
+    const v2 = await this.db.waVinculo.findUniqueOrThrow({ where: { usuarioId: v.usuarioId } });
+    const args = (f.args ?? {}) as Record<string, unknown>;
+    if (args.confirmado === true) {
+      // lo ya confirmado se guardaba en memoria y se gastó al fallar: se arma de nuevo con los mismos datos (es repetible: no duplica)
+      const c: Ctx = { corredoraId: f.corredoraId, usuarioId: u.id, nombre: u.nombre, admin: u.rol === 'ADMIN', texto: f.texto, adjuntos: [] };
+      const p = await this.ejecutar(c, v2, f.herramienta, { ...args, confirmado: false });
+      const err = p && typeof p === 'object' ? (p as { error?: unknown }).error : undefined;
+      if (typeof err === 'string') throw new Error(err);
+    }
+    const adjuntos = Array.isArray(f.adjuntos) ? (f.adjuntos as string[]) : [];
+    const cv: Conversacion = { id: `reintento-${f.id}`, contactId: v2.contactId, telefono: v2.telefono, nombre: u.nombre, email: '', usuario: '', tipo: 'TYPE_WHATSAPP', marca: null, asignado: null };
+    const m: MensajeWa = { id: `reintento-${f.id}`, direccion: 'entrante', texto: f.texto, adjuntos, fecha: new Date().toISOString(), usuarioId: null, origen: '', tipo: '', asunto: '' };
+    if (!(await this.atender(wa, v2, cv, [m]))) throw new Error('El asistente no pudo responder (la IA no está disponible).');
   }
 
   private async ejecutar(c: Ctx, v: WaVinculo, nombre: string, a: Record<string, unknown>): Promise<unknown> {

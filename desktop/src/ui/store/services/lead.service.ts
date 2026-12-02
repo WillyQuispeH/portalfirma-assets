@@ -15,4 +15,6 @@ export const leadService = {
   enviarPropiedad: (id: string, propiedadId: string, operacion?: string) => api<ILeadDetalle & { envio?: IResultadoEnvio }>('leadsEnviarPropiedad', id, propiedadId, operacion),
   // le escribe al interesado por el número de la empresa (o Instagram / Facebook): mismas reglas que el puente del servidor
   enviar: (id: string, texto: string) => api<ILeadDetalle & { envio?: IResultadoEnvio }>('leadsResponder', id, texto),
+  // dos respuestas posibles con el contexto de la conversación (la IA del servidor; nunca envía nada)
+  sugerencias: (id: string) => api<{ sugerencias: { texto: string; enfoque: string }[] }>('leadsSugerencias', id),
 };

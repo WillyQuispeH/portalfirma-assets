@@ -108,6 +108,17 @@ const esquema = z.object({
   /** llave de KONVER del servidor y la única corredora a la que sirve (las demás pegan la suya en Integraciones) */
   KONVER_API_KEY: z.string().trim().optional(),
   KONVER_CORREDORA_ID: z.string().trim().optional(),
+  /**
+   * asset-channels (integraciones propias con Meta: WhatsApp, Facebook, Instagram). Dirección interna del servicio
+   * (en el servidor http://127.0.0.1:4571), la clave con que la API lo llama y el secreto con que firma los eventos
+   * que manda a /v1/canales/eventos. Sin las tres, «Conectar Meta» no aparece y los eventos se rechazan.
+   */
+  CHANNELS_URL: z
+    .url()
+    .transform((u) => u.replace(/\/+$/, ''))
+    .optional(),
+  CHANNELS_CLAVE_INTERNA: z.string().min(32).optional(),
+  CHANNELS_EVENTOS_SECRETO: z.string().min(32).optional(),
   /** solo fuera de producción: otras direcciones para la API y la autorización de Mercado Libre (las pruebas) */
   ML_API_URL: z.url().optional(),
   ML_AUTH_URL: z.url().optional(),

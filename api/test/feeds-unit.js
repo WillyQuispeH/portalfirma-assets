@@ -34,6 +34,10 @@ const contacto = { nombre: 'Corredora Demo', email: 'ventas@demo.cl', whatsapp: 
   ok(construirFeed('broku', [prop()], contacto).avisos === 0, 'una publicación pausada no está en el feed');
   ok(construirFeed('toctoc', [prop()], contacto).avisos === 0, 'lo publicado en otro portal no entra a este');
   ok(construirFeed('chilepropiedades', [prop({ estadoVenta: 'vendida' })], contacto).avisos === 0, 'una propiedad vendida sale del feed');
+  ok(construirFeed('chilepropiedades', [prop()], {}).avisos === 0, 'sin datos de contacto el aviso no sale en el feed');
+  ok(construirFeed('chilepropiedades', [prop()], { nombre: 'X', email: 'x@demo.cl' }).avisos === 0, 'sin teléfono ni WhatsApp tampoco sale');
+  const kSinTel = construirFeed('chilepropiedades', [prop({ captador: { nombre: 'Ana', email: 'ana@demo.cl', telefono: null } })], contacto).xml;
+  ok(/ana@demo\.cl/.test(kSinTel) && /\+56 9 3480 0626/.test(kSinTel), 'el captador sin teléfono usa el WhatsApp de la corredora');
   ok(construirFeed('chilepropiedades', [prop({ precioVenta: null })], contacto).avisos === 0 && construirFeed('chilepropiedades', [prop({ comuna: null })], contacto).avisos === 0, 'sin precio o sin comuna no se publica (el portal la rechazaría)');
   ok(construirFeed('chilepropiedades', [prop({ tituloPortal: 'x'.repeat(100) })], contacto).xml.match(/<title><!\[CDATA\[ (x+) /)[1].length === 65, 'el título respeta el máximo del portal (65 en Chilepropiedades)');
   const ambos = construirFeed('chilepropiedades', [prop({ arriendo: true, estadoArriendo: 'disponible', precioArriendo: '600000', monedaArriendo: 'CLP', portales: { chilepropiedades: { venta: { status: 'publicada' }, arriendo: { status: 'en_feed' } } } })], contacto);

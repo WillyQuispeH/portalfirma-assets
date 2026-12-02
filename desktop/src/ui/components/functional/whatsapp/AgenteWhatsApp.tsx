@@ -10,6 +10,7 @@ import Input from '../../ui/Input';
 import { VentanaCabecera, VentanaCuerpo, VentanaPie } from '../../ui/Ventana';
 import { useWhatsApp } from '../../../store/hooks/useWhatsApp.hook';
 import { useCuenta } from '../../../store/hooks/useCuenta.hook';
+import { useMensajeria } from '../../../store/hooks/useMensajeria.hook';
 import { cx } from '../../../utils/cx';
 import { cerrarModal } from '../../../utils/modal';
 import { toast } from '../../../utils/app';
@@ -56,6 +57,7 @@ function Paso({ n, ok, off, titulo, estado, children }: {
 export function PasosWhatsApp() {
   const { estado: e, waCargar, waConectar, waVincular, waDesvincular, waConfigurar, waRevisarVinculo } = useWhatsApp();
   const { usuario } = useCuenta();
+  const { metaPropio } = useMensajeria();
   const [listo, setListo] = useState(false);
   const [errClave, setErrClave] = useState(''); const [conectando, setConectando] = useState(false);
   useEffect(() => { waCargar().then(() => setListo(true)); }, [waCargar]);
@@ -113,6 +115,8 @@ export function PasosWhatsApp() {
       <Paso n={1} ok={paso1} titulo="WhatsApp de la empresa" estado={paso1 ? 'Conectado' : 'Pendiente'}>
         {paso1 ? (
           <p className="tw:m-0 tw:text-sm tw:text-muted">Listo{e.propia ? ' con la clave de tu integración' : ''}.</p>
+        ) : metaPropio ? (
+          <p className="tw:m-0 tw:text-sm tw:text-muted">Todavía no está conectado. El administrador lo conecta en Configuración › Integraciones (botón «Conectar»).</p>
         ) : (
           <>
             <p className="tw:m-0 tw:text-sm tw:text-muted">Pega la clave que te entregaron para conectar el WhatsApp de la corredora.</p>

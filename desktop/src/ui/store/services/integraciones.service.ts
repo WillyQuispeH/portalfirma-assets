@@ -3,7 +3,7 @@
 import { apiCruda } from '../../utils/api';
 import type { IDriveEstado } from '../interfaces/drive.interface';
 import type { IWaEstado } from '../interfaces/whatsapp.interface';
-import type { ICanales, IIaEstado, IMlEstado } from '../interfaces/integraciones.interface';
+import type { ICanales, IIaEstado, IMetaEstado, IMlEstado } from '../interfaces/integraciones.interface';
 
 /** las conexiones con Google: la cuenta del usuario (calendario y Drive) y el Drive de la empresa */
 export interface IGoogleConexion { conectada: boolean; estado: string | null; cuenta: string | null; conectadoEn: string | null; error: string | null }
@@ -19,6 +19,9 @@ export const integracionesService = {
   wechatia: () => apiCruda<IWaEstado>('waEstado'),
   conectarWechatia: (token: string, locationId: string) => apiCruda<IWaEstado>('pvClaveWa', { token, locationId }),
   canales: () => apiCruda<ICanales>('waCanales'),
+  meta: () => apiCruda<IMetaEstado>('metaEstado'),
+  metaIniciar: (tipo: 'FACEBOOK' | 'WHATSAPP') => apiCruda<{ url: string }>('metaIniciar', tipo),
+  metaDesconectar: (id: string) => apiCruda('metaDesconectar', id),
   guardarNumeroWa: (numero: string) => apiCruda('waNumero', numero),
   pfApi: () => apiCruda<IPfApiEstado>('pfApiEstado'),
   pfApiConectar: (o: { id: string; customerId: string; email: string; password: string }) => apiCruda<IPfApiEstado>('pfApiConectar', o),

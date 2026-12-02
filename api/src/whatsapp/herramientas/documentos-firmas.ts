@@ -669,7 +669,7 @@ export class HerramientasFirmas implements ProveedorHerramientas {
         // el PDF llega en un mensaje y las correcciones («con legalización», «el correo es…») en otros: la lectura se guarda un rato
         let leido = this.leidos.get(c.usuarioId);
         if (adj) {
-          const lectura = await this.extraer.extraerPdf(c.corredoraId, adj.bytes.toString('base64'));
+          const lectura = await this.extraer.extraerPdf(c.corredoraId, adj.bytes.toString('base64'), c.usuarioId);
           leido = { bytes: adj.bytes, archivo: adj.nombre, lectura, en: Date.now() };
           this.leidos.set(c.usuarioId, leido);
           if (this.leidos.size > 200) for (const kk of this.leidos.keys()) { this.leidos.delete(kk); break; }

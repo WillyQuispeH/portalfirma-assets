@@ -47,6 +47,54 @@ services:
       retries: 3
       start_period: 30s
 
+  # asset-channels: integraciones con Meta (WhatsApp, Facebook, Instagram). nginx (channels.portalfirma.cl) → 127.0.0.1:4571.
+  # Misma base que la API (asset_prod), esquema channels. Variables en ./asset-channels/.env
+  channels:
+    build:
+      context: ./asset-channels
+      target: runner
+    image: asset/channels:latest
+    container_name: asset-channels
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - ./asset-channels/.env
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+        reservations:
+          cpus: "0.1"
+          memory: 96M
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:4571/v1/salud', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  channels-migrar:
+    build:
+      context: ./asset-channels
+      target: builder
+    image: asset/channels-migrar:latest
+    profiles: ["herramientas"]
+    network_mode: host
+    env_file:
+      - ./asset-channels/.env
+    command: ["npx", "prisma", "migrate", "deploy"]
+    logging: *logging
+
   # migraciones de la base (prisma migrate deploy). No queda corriendo: `docker compose run --rm migrar`
   migrar:
     build:

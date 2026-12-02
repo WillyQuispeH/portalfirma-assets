@@ -1,0 +1,143 @@
+// Base de datos de asset-channels: la MISMA base de la API (asset_dev / asset_prod), en su propio esquema `channels`
+// (la API usa `app`). DATABASE_URL = la de la API con ?schema=channels. Migraciones aparte (channels._prisma_migrations).
+// Aquí viven SOLO los tokens de Meta (cifrados), qué cuenta de Meta es de qué corredora y los eventos que entran y salen.
+// La lógica de negocio (leads, asistentes, avisos) está en la API: este servicio solo transporta.
+// Cambios: editar este archivo y correr `yarn db:migrar <nombre>`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TipoConexion {
+  /// Facebook Login for Business: páginas, Messenger, Instagram, Lead Ads y publicar
+  FACEBOOK
+  /// registro insertado (Embedded Signup) de WhatsApp: la cuenta de WhatsApp Business y su número
+  WHATSAPP
+}
+
+enum EstadoConexion {
+  ACTIVA
+  /// Meta rechazó el token (vencido o revocado): hay que volver a conectar
+  VENCIDA
+  DESCONECTADA
+}
+
+enum TipoActivo {
+  PAGINA
+  INSTAGRAM
+  /// cuenta de WhatsApp Business (WABA)
+  WABA
+  /// número de teléfono de una WABA (phone_number_id)
+  NUMERO
+}
+
+/// Una autorización de Meta hecha por una corredora (la persona que conectó y su token).
+model Conexion {
+  id             String         @id @default(uuid()) @db.Uuid
+  /// id de la corredora en la API (no hay llave foránea: la corredora vive en otra base)
+  corredoraId    String         @map("corredora_id") @db.Uuid
+  /// usuario de la API que conectó
+  usuarioId      String?        @map("usuario_id") @db.Uuid
+  tipo           TipoConexion
+  estado         EstadoConexion @default(ACTIVA)
+  /// id de la persona en Meta (o del usuario de sistema de la empresa) y su nombre
+  metaUsuarioId  String?        @map("meta_usuario_id")
+  metaNombre     String?        @map("meta_nombre")
+  /// id del portafolio comercial (Business) de la corredora en Meta
+  negocioId      String?        @map("negocio_id")
+  tokenCif       String         @map("token_cif")
+  /// null = no vence (token de usuario de sistema)
+  expiraEn       DateTime?      @map("expira_en")
+  alcances       String[]       @default([])
+  ultimoError    String?        @map("ultimo_error")
+  creadoEn       DateTime       @default(now()) @map("creado_en")
+  actualizadoEn  DateTime       @updatedAt @map("actualizado_en")
+  activos        Activo[]
+
+  @@index([corredoraId, tipo])
+  @@index([metaUsuarioId])
+  @@map("conexiones")
+}
+
+/// Lo que una conexión deja usar: una página, una cuenta de Instagram, una WABA o un número.
+/// (tipo, externoId) es único: una misma cuenta de Meta nunca queda en dos corredoras.
+model Activo {
+  id           String     @id @default(uuid()) @db.Uuid
+  conexionId   String     @map("conexion_id") @db.Uuid
+  corredoraId  String     @map("corredora_id") @db.Uuid
+  tipo         TipoActivo
+  /// id en Meta (page_id, ig_user_id, waba_id, phone_number_id)
+  externoId    String     @map("externo_id")
+  nombre       String?
+  /// token propio del activo (el de la página); null = usa el de la conexión
+  tokenCif     String?    @map("token_cif")
+  /// lo demás que da Meta (número a la vista, usuario de Instagram, página padre, calidad…)
+  datos        Json       @default("{}")
+  /// ¿la app quedó suscrita a sus webhooks?
+  suscrito     Boolean    @default(false)
+  creadoEn     DateTime   @default(now()) @map("creado_en")
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+  conexion     Conexion   @relation(fields: [conexionId], references: [id], onDelete: Cascade)
+
+  @@unique([tipo, externoId])
+  @@index([corredoraId, tipo])
+  @@map("activos")
+}
+
+/// Un «Conectar» a medio camino: la persona está en Meta. Dura 10 minutos.
+model Pendiente {
+  state        String       @id
+  corredoraId  String       @map("corredora_id") @db.Uuid
+  usuarioId    String?      @map("usuario_id") @db.Uuid
+  tipo         TipoConexion
+  expiraEn     DateTime     @map("expira_en")
+  creadoEn     DateTime     @default(now()) @map("creado_en")
+
+  @@map("pendientes")
+}
+
+/// Cada webhook de Meta tal como llegó (se guarda antes de procesarlo: si algo falla, no se pierde).
+model EventoEntrante {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// whatsapp_business_account, page, instagram…
+  objeto       String
+  cuerpo       Json
+  recibidoEn   DateTime  @default(now()) @map("recibido_en")
+  procesadoEn  DateTime? @map("procesado_en")
+  error        String?
+
+  @@index([procesadoEn, recibidoEn])
+  @@map("eventos_entrantes")
+}
+
+/// Eventos para la API (bandeja de salida): se reintentan hasta que la API confirma.
+model EventoSaliente {
+  id               String    @id @default(uuid()) @db.Uuid
+  corredoraId      String    @map("corredora_id") @db.Uuid
+  /// mensaje.recibido, mensaje.estado, lead.recibido, conexion.actualizada…
+  tipo             String
+  datos            Json
+  intentos         Int       @default(0)
+  siguienteIntento DateTime  @default(now()) @map("siguiente_intento")
+  enviadoEn        DateTime? @map("enviado_en")
+  ultimoError      String?   @map("ultimo_error")
+  creadoEn         DateTime  @default(now()) @map("creado_en")
+
+  @@index([enviadoEn, siguienteIntento])
+  @@map("eventos_salientes")
+}
+
+/// Pedidos de borrado de datos que manda Meta (obligatorio para la revisión de la app).
+model BorradoDatos {
+  codigo       String   @id
+  metaUsuarioId String  @map("meta_usuario_id")
+  conexiones   Int      @default(0)
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  @@map("borrados_datos")
+}

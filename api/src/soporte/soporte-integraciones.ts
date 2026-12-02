@@ -4,6 +4,8 @@
 // la publicación automática (activarla, revisar ahora lo publicado, publicar ahora y el último informe).
 // Nunca devuelve llaves ni tokens. Solo entran los correos de PLATAFORMA_REVISORES.
 //  · GET  /soporte/integraciones?corredoraId=
+//  · PUT  /soporte/integraciones/mensajeria         { corredoraId, proveedor: 'WECHATIA' | 'CANALES' }  quién maneja los mensajes
+//                                                   (wechatia o asset-channels/Meta propio); el escritorio muestra los botones que corresponden
 //  · POST /soporte/integraciones/publicacion-auto   { corredoraId, activo }
 //  · POST /soporte/integraciones/detectar           { corredoraId }   revisa lo publicado en los portales (no publica)
 //  · POST /soporte/integraciones/publicar           { corredoraId }   publica lo que falte (en segundo plano)
@@ -36,6 +38,7 @@ import { ChilepropiedadesService } from '../conexiones/chilepropiedades';
 
 const corredoraQ = z.object({ corredoraId: z.uuid() });
 const activarB = z.object({ corredoraId: z.uuid(), activo: z.boolean() });
+const mensajeriaB = z.object({ corredoraId: z.uuid(), proveedor: z.enum(['WECHATIA', 'CANALES']) });
 const tokenB = z.object({ corredoraId: z.uuid(), token: z.string().trim().min(16).max(200) });
 type J = Record<string, any>;
 
@@ -61,6 +64,8 @@ const PUBLICADO = ['active', 'publicada', 'en_feed'];
 
 @Injectable()
 export class SoporteIntegracionesService {
+  private readonly log = new Logger('SoporteIntegraciones');
+
   constructor(
     private readonly db: PrismaService,
     private readonly konver: KonverService,
@@ -69,6 +74,15 @@ export class SoporteIntegracionesService {
     private readonly auto: PublicacionAutoService,
     private readonly cp: ChilepropiedadesService,
   ) {}
+
+  /** quién maneja los mensajes de la corredora: wechatia (lo de hoy) o asset-channels (Meta propio) */
+  async cambiarMensajeria(corredoraId: string, proveedor: 'WECHATIA' | 'CANALES') {
+    const c = await this.db.corredora.findUnique({ where: { id: corredoraId }, select: { id: true, nombre: true } });
+    if (!c) throw new BadRequestException('La corredora no existe.');
+    await this.db.corredora.update({ where: { id: corredoraId }, data: { mensajeria: proveedor } });
+    this.log.warn(`mensajería de ${c.nombre} (${corredoraId}) → ${proveedor}`);
+    return { mensajeria: proveedor };
+  }
 
   async ver(corredoraId: string) {
     const cp = await this.cp.estado(corredoraId);
@@ -159,7 +173,11 @@ export class SoporteIntegracionesService {
     });
 
     const conexion = (prov: string) => conexiones.find((c) => c.proveedor === prov && c.dueno === 'corredora');
+    const mensajeria =
+      (await this.db.corredora.findUnique({ where: { id: corredoraId }, select: { mensajeria: true } }))?.mensajeria ??
+      'WECHATIA';
     return {
+      mensajeria,
       propiedades: props.length,
       resumen: [
         {
@@ -268,6 +286,12 @@ export class SoporteIntegracionesController {
   async ver(@UsuarioActual() u: UsuarioToken, @Query(new ZodPipe(corredoraQ)) q: z.infer<typeof corredoraQ>) {
     await this.soporte.exigir(u);
     return this.s.ver(q.corredoraId);
+  }
+
+  @Put('mensajeria')
+  async mensajeria(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(mensajeriaB)) b: z.infer<typeof mensajeriaB>) {
+    await this.soporte.exigir(u);
+    return this.s.cambiarMensajeria(b.corredoraId, b.proveedor);
   }
 
   @Post('publicacion-auto')

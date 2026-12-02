@@ -64,6 +64,7 @@ export class LeerComprobanteService {
     try {
       j = await this.ia.leerDocumento({
         corredoraId: u.corredoraId,
+        usuarioId: u.sub,
         uso: 'comprobante:lectura',
         sistema: SISTEMA,
         contenido: [

@@ -30,6 +30,8 @@ async function bootstrap() {
   app.use('/v1/plantillas', json({ limit: '2mb' }));
   // KONVER firma el cuerpo tal cual llega: el webhook lo recibe crudo (Buffer) para verificar la firma
   app.use('/v1/konver/webhook', raw({ type: '*/*', limit: '200kb' }));
+  // asset-channels firma cada evento (mensajes, leads): se recibe crudo para verificar la firma
+  app.use('/v1/canales/eventos', raw({ type: '*/*', limit: '1mb' }));
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
   app.setGlobalPrefix('v1');

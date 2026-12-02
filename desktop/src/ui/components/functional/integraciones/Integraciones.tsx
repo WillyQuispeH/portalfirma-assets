@@ -27,7 +27,7 @@ import { abrirCorreoPortal } from './CorreoPortal';
 import type { IPortal } from '../../../store/interfaces/publicacion.interface';
 import type { IUsuarioAsset } from '../../../store/interfaces/acceso.interface';
 import { fechaHora } from '../../../utils/formato';
-import type { ICanal, IMlEstado } from '../../../store/interfaces/integraciones.interface';
+import type { ICanal, IMetaConexion, IMetaEstado, IMlEstado } from '../../../store/interfaces/integraciones.interface';
 
 // ---------------------------------------------------------------- piezas
 
@@ -81,7 +81,7 @@ function NotasForm({ items }: { items: string[] }) {
 
 /** las tarjetas de las integraciones (pantalla Configuración › Integraciones) */
 export function IntegracionesContenido() {
-  const { wechatia, canales, ml, drive, maps, ia, cargando, ocupado, integCargar, integAccion } = useIntegraciones();
+  const { wechatia, canales, meta, ml, drive, maps, ia, cargando, ocupado, integCargar, integAccion } = useIntegraciones();
   const { conectado: pfConectado, usuario: pfUsuario, sesion, saldo } = useCuenta();
   const { usuario: yo } = useAcceso();
   const admin = yo?.rol === 'ADMIN';
@@ -118,6 +118,14 @@ export function IntegracionesContenido() {
     setOcupadoCv(false);
     if (r.ok) { setConvecta(r.data ?? null); setCvAbierto(false); setCvClave(''); toast(listo); } else toast(r.error || 'No se pudo completar.', 6000);
   };
+  // Meta propio: al volver de la ventana de Meta (el navegador) se vuelve a leer lo conectado
+  const metaPropio = meta?.proveedor === 'CANALES';
+  useEffect(() => {
+    if (!metaPropio) return;
+    const alVolver = () => { integCargar(); };
+    window.addEventListener('focus', alVolver);
+    return () => window.removeEventListener('focus', alVolver);
+  }, [metaPropio, integCargar]);
   useEffect(() => { integCargar(); refrescarCuenta(); cargarPortales(); cargarGoogle(); cargarConvecta(); cargarPfApi(); }, [integCargar]);
 
   const accion = async (id: string, fn: () => Promise<{ ok: boolean; error?: string }>, listo?: string) => {
@@ -175,6 +183,20 @@ export function IntegracionesContenido() {
         </Lista>
       </Card>
 
+      {metaPropio && meta ? (
+        <Card titulo="Mensajes y redes sociales"
+          subtitulo="Conectas tu cuenta de Meta: WhatsApp, Messenger, Instagram y los formularios de Facebook llegan directo a Asset.">
+          <Lista>
+            <MetaPropio meta={meta} admin={admin} ocupado={ocupado === 'meta'}
+              conectar={async (tipo) => {
+                const r = await svc.metaIniciar(tipo).catch((e: Error) => ({ ok: false, error: e.message, data: undefined }));
+                if (r.ok && r.data?.url) { abrirUrl(r.data.url); toast('Termina la conexión en el navegador y vuelve a Asset.', 6000); }
+                else toast(r.error || 'No se pudo iniciar la conexión con Meta.', 6000);
+              }}
+              desconectar={(id) => accion('meta', () => svc.metaDesconectar(id), 'Cuenta de Meta desconectada.')} />
+          </Lista>
+        </Card>
+      ) : (
       <Card titulo="Mensajes y redes sociales"
         subtitulo="Llegan a través de wechatia: el servidor de Asset los lee y responden Sofía (leads), Tomás (clientes) y la postventa.">
         <Lista>
@@ -188,6 +210,7 @@ export function IntegracionesContenido() {
         </Lista>
         {canales?.error && <p className="tw:mt-3 tw:mb-0 tw:text-xs tw:text-muted">No se pudo leer la actividad de los canales: {canales.error}</p>}
       </Card>
+      )}
 
       <Card titulo="Cartera">
         <Lista>
@@ -483,6 +506,45 @@ function Confirmar({ id, cargando, alCancelar, alConfirmar, children }: { id: st
       <Boton variante="peligro" cargando={cargando} onClick={alConfirmar}>Desconectar</Boton>
     </div>
   );
+}
+
+// ---------------------------------------------------------------- Meta propio (asset-channels)
+// Solo se ve cuando soporte pasó a la corredora a «Meta propio». «Conectar» abre el inicio de sesión de Meta en el
+// navegador (Facebook e Instagram); WhatsApp tiene su propio registro. El administrador conecta y desconecta.
+
+function MetaPropio({ meta, admin, ocupado, conectar, desconectar }: {
+  meta: IMetaEstado; admin: boolean; ocupado: boolean;
+  conectar: (tipo: 'FACEBOOK' | 'WHATSAPP') => void;
+  desconectar: (id: string) => void;
+}) {
+  const activas = meta.conexiones.filter((c) => c.estado === 'ACTIVA');
+  const de = (tipo: 'FACEBOOK' | 'WHATSAPP') => activas.filter((c) => c.tipo === tipo);
+  const fb = de('FACEBOOK'); const wa = de('WHATSAPP');
+  const nombres = (l: IMetaConexion[]) => l.flatMap((c) => c.activos.filter((a) => a.nombre).map((a) => a.nombre)).join(', ') || l.map((c) => c.metaNombre).filter(Boolean).join(', ');
+  const puede = admin && meta.puedeConectar !== false;
+  if (!meta.disponible) return (
+    <Fila id="meta" logo={<Logo letra="M" color="#0866ff" />} nombre="Meta" estado="sin-conectar"
+      detalle="Todavía no está activado en el servidor de Asset." />
+  );
+  return <>
+    <Fila id="meta-facebook" logo={<Logo letra="f" color="#1877f2" />} nombre="Facebook e Instagram"
+      detalle={fb.length ? `${nombres(fb) || 'Cuenta conectada'}. Mensajes de tu página y de Instagram, y formularios de anuncios.` : 'Mensajes de tu página de Facebook, de Instagram y formularios de anuncios: los interesados entran como leads.'}
+      estado={fb.length ? 'conectado' : 'sin-conectar'}>
+      {puede && <Boton tamano="sm" variante={fb.length ? 'fantasma' : 'principal'} icono="link" cargando={ocupado} onClick={() => conectar('FACEBOOK')}>{fb.length ? 'Reconectar' : 'Conectar'}</Boton>}
+    </Fila>
+    <Fila id="meta-whatsapp" logo={<Logo icono="whatsapp" color="#25d366" />} nombre="WhatsApp de la empresa"
+      detalle={wa.length ? `${nombres(wa) || 'Número conectado'}. Es el número al que los corredores vinculan su celular.` : 'El número de WhatsApp de la empresa, sin perder la app del celular.'}
+      estado={wa.length ? 'conectado' : 'sin-conectar'}>
+      {puede && <Boton tamano="sm" variante={wa.length ? 'fantasma' : 'principal'} icono="link" cargando={ocupado} onClick={() => conectar('WHATSAPP')}>{wa.length ? 'Reconectar' : 'Conectar'}</Boton>}
+    </Fila>
+    {puede && activas.map((c) => (
+      <Fila key={c.id} id={`meta-${c.id}`} logo={<Logo icono="link" color="#64748b" />} nombre={c.metaNombre || (c.tipo === 'WHATSAPP' ? 'WhatsApp' : 'Facebook')}
+        detalle={c.error ? c.error : `Conexión de ${c.tipo === 'WHATSAPP' ? 'WhatsApp' : 'Facebook e Instagram'}${c.expiraEn ? ` · vence ${fechaHora(c.expiraEn)}` : ''}`}
+        estado={c.error ? 'atencion' : 'conectado'}>
+        <Boton tamano="sm" variante="fantasma" icono="trash" disabled={ocupado} onClick={() => { if (window.confirm('¿Desconectar esta cuenta de Meta? Dejarán de llegar sus mensajes a Asset.')) desconectar(c.id); }}>Desconectar</Boton>
+      </Fila>
+    ))}
+  </>;
 }
 
 // ---------------------------------------------------------------- wechatia y sus canales

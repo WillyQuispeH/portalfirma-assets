@@ -36,7 +36,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ZodPipe } from '../comun/zod.pipe';
 import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import type { Env } from '../config/env';
-import { WechatiaError, WechatiaService, type Conversacion, type Wechatia } from './wechatia';
+import { WechatiaError, WechatiaService, type Conversacion, type MensajeWa, type Wechatia } from './wechatia';
 import { EjecutivoService } from './ejecutivo';
 import { ClientesService } from './clientes';
 import { PostventaWaService } from './postventa';
@@ -109,7 +109,7 @@ export class LectorService implements OnModuleInit, OnModuleDestroy {
     this.corriendo = true;
     try {
       const cx = await this.db.conexion.findMany({
-        where: { proveedor: 'wechatia', dueno: 'corredora', estado: 'activa' },
+        where: { proveedor: 'wechatia', dueno: 'corredora', estado: 'activa', corredora: { mensajeria: 'WECHATIA' } },
         select: { corredoraId: true, datos: true },
       });
       const lista = cx
@@ -236,6 +236,58 @@ export class LectorService implements OnModuleInit, OnModuleDestroy {
     });
     if (!nuevos.length) return;
 
+    await this.repartir(wa, corredoraId, cv, nuevos, recientes, vinc, cli, t, o);
+  }
+
+  /**
+   * Lo que llega por Meta propio (asset-channels): el mismo reparto que el de wechatia, con el mensaje ya en la mano.
+   * Nunca lo llama el lector de wechatia: solo las corredoras en «CANALES» (ver canales/procesar.ts).
+   */
+  async entrante(corredoraId: string, cv: Conversacion, m: MensajeWa) {
+    const wa = await this.wa.cliente(corredoraId);
+    if (!wa) return;
+    // la fila de ajustes la crea el turno del lector; aquí no hay turno y rapido() la necesita
+    await this.db.$executeRaw`
+      INSERT INTO wa_ajustes (corredora_id, actualizado_en) VALUES (${corredoraId}::uuid, now()) ON CONFLICT DO NOTHING`;
+    const previa = await this.db.waConversacion.findUnique({
+      where: { corredoraId_convId: { corredoraId, convId: cv.id } },
+    });
+    if (previa?.ultimoMsgId === m.id) return; // el mismo mensaje otra vez
+    const cfg = await this.asistentes.cargar(corredoraId);
+    const codigos = (await this.db.waVinculo.count({ where: { corredoraId, codigo: { not: null } } })) > 0;
+    const pv = await this.postventa.cargar(corredoraId, cfg);
+    const o = { clientesActivo: cfg.atencion.activo, leadsActivo: cfg.leads.activo, codigos, pv, cfg };
+    const t = telNorm(cv.telefono);
+    const vinc = t ? await this.ejecutivo.porTelefono(corredoraId, t) : null;
+    const cli = !vinc && t ? await this.clientes.quien(corredoraId, t, o.clientesActivo) : null;
+    const datos = { marca: cv.marca, ultimoMsgId: m.id, telefonoNorm: t, contactId: cv.contactId };
+    await this.db.waConversacion.upsert({
+      where: { corredoraId_convId: { corredoraId, convId: cv.id } },
+      create: { corredoraId, convId: cv.id, canal: 'whatsapp', desde: new Date(m.fecha), ...datos },
+      update: datos,
+    });
+    await this.repartir(wa, corredoraId, cv, [m], [m], vinc, cli, t, o);
+  }
+
+  /** el reparto de lo nuevo de una conversación a UN solo asistente (el orden está al principio de este archivo) */
+  private async repartir(
+    wa: Wechatia,
+    corredoraId: string,
+    cv: Conversacion,
+    nuevos0: MensajeWa[],
+    recientes: MensajeWa[],
+    vinc: Awaited<ReturnType<EjecutivoService['porTelefono']>>,
+    cli: Awaited<ReturnType<ClientesService['quien']>>,
+    t: string | null,
+    o: {
+      clientesActivo: boolean;
+      leadsActivo: boolean;
+      codigos: boolean;
+      pv: Awaited<ReturnType<PostventaWaService['cargar']>>;
+      cfg: ConfigAsistentes;
+    },
+  ) {
+    let nuevos = nuevos0;
     // 1. el código de vinculación
     if (o.codigos) {
       for (const m of nuevos) {
@@ -367,9 +419,8 @@ export class LectorService implements OnModuleInit, OnModuleDestroy {
 
   async estado(u: UsuarioToken) {
     const a = await this.db.waAjustes.findUnique({ where: { corredoraId: u.corredoraId } });
-    const cx = await this.wa.credenciales(u.corredoraId);
     return {
-      conectado: !!cx,
+      conectado: await this.wa.conectado(u.corredoraId),
       clientesActivo: a?.clientesActivo ?? true,
       leadsActivo: a?.leadsActivo ?? true,
       numeroEmpresa: await this.wa.numeroEmpresa(u.corredoraId),

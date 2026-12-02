@@ -9,6 +9,8 @@ export const personaService = {
   getDocumentos: (id: string) => api<IDocumentoPersona[]>('dgPersona', id),
   guardar: (persona: IPersona) => api<IPersona>('inmoPerGuardar', persona),
   borrar: (id: string) => api<unknown>('inmoPerBorrar', id),
+  // trae lo último del servidor y completa los nombres provisionales («Cliente de Facebook Messenger») con el real del lead
+  actualizar: () => api<{ actualizadas: number }>('personasActualizar'),
   nota: (id: string, texto: string) => api<IRegistroActividad[]>('inmoNota', id, texto),
   pdfAbrir: (ruta: string) => api<unknown>('dgAbrir', ruta),
 };

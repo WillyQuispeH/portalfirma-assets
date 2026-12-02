@@ -260,7 +260,7 @@ export class DictadoService {
   }
 
   /** texto dictado (y lo que ya se tenía) → campos de la ficha, qué falta y las dudas */
-  async extraer(corredoraId: string, o: { texto: string; previo?: CamposDictado | null }) {
+  async extraer(corredoraId: string, o: { texto: string; previo?: CamposDictado | null; usuarioId?: string }) {
     const t = String(o.texto || '').trim();
     if (t.length < 8) throw new Error('Cuéntame un poco más de la propiedad.');
     const extra = await this.estiloEmpresa(corredoraId);
@@ -269,6 +269,7 @@ export class DictadoService {
     try {
       j = await this.ia.json({
         corredoraId,
+        usuarioId: o.usuarioId,
         uso: 'dictar',
         sistema: SISTEMA() + (extra ? `\nIndicaciones de la empresa para la descripción: ${extra.slice(0, 800)}` : ''),
         usuario,

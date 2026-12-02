@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { integracionesService as s } from '../services/integraciones.service';
 import type { IIntegraciones } from '../interfaces/integraciones.interface';
+import { useMensajeriaStore } from './mensajeria.store';
 
 type TClave = keyof IIntegraciones;
 
@@ -15,17 +16,19 @@ interface IIntegracionesState extends IIntegraciones {
 }
 
 const LECTURAS: [TClave, () => Promise<{ ok: boolean; data?: unknown }>][] = [
-  ['wechatia', s.wechatia], ['canales', s.canales], ['ml', s.ml], ['drive', s.drive], ['maps', s.maps], ['ia', s.ia],
+  ['wechatia', s.wechatia], ['canales', s.canales], ['meta', s.meta], ['ml', s.ml], ['drive', s.drive], ['maps', s.maps], ['ia', s.ia],
 ];
 
 export const useIntegracionesStore = create<IIntegracionesState>((set, get) => ({
-  wechatia: null, canales: null, ml: null, drive: null, maps: null, ia: null, cargando: false, ocupado: null,
+  wechatia: null, canales: null, meta: null, ml: null, drive: null, maps: null, ia: null, cargando: false, ocupado: null,
 
   integCargar: async () => {
     set({ cargando: true });
     // cada una por su lado: si una falla (p. ej. el servidor no responde), las demás se ven igual
     const r = await Promise.all(LECTURAS.map(([, leer]) => leer().catch(() => ({ ok: false, data: undefined }))));
     set({ cargando: false, ...Object.fromEntries(LECTURAS.map(([k], i) => [k, r[i].ok ? r[i].data ?? null : null])) });
+    // el resto de las pantallas (Usuarios, Postventa…) se enteran de si la corredora pasó a Meta propio
+    useMensajeriaStore.setState({ proveedor: get().meta?.proveedor === 'CANALES' ? 'CANALES' : 'WECHATIA', cargado: true });
   },
 
   integAccion: async (id, accion) => {

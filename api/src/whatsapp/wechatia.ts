@@ -508,8 +508,29 @@ export class WechatiaService {
     return '';
   }
 
+  /**
+   * Corredoras en «Meta propio» (asset-channels): ese servicio registra aquí cómo se envía y cómo se sabe si hay un WhatsApp
+   * conectado, así wechatia no depende de él. Para las demás corredoras (las que están en wechatia) nada de esto se usa.
+   */
+  clienteCanales?: (corredoraId: string) => Promise<Wechatia | null>;
+  estadoCanales?: (corredoraId: string) => Promise<{ conectado: boolean; numero: string | null }>;
+
+  /** ¿los mensajes de la corredora van por Meta propio (asset-channels) en vez de wechatia? */
+  async esCanales(corredoraId: string): Promise<boolean> {
+    const c = await this.db.corredora.findUnique({ where: { id: corredoraId }, select: { mensajeria: true } });
+    return c?.mensajeria === 'CANALES';
+  }
+
+  /** ¿hay un WhatsApp de la empresa conectado (en wechatia o en Meta propio, según la corredora)? */
+  async conectado(corredoraId: string): Promise<boolean> {
+    if (await this.esCanales(corredoraId)) return !!(await this.estadoCanales?.(corredoraId).catch(() => null))?.conectado;
+    return !!(await this.credenciales(corredoraId));
+  }
+
   /** el número de la empresa para mostrar («+56 9 4497 5958»), o null si la corredora no lo ha indicado */
   async numeroEmpresa(corredoraId: string): Promise<string | null> {
+    if (await this.esCanales(corredoraId))
+      return formatearNumero((await this.estadoCanales?.(corredoraId).catch(() => null))?.numero);
     const c = await this.db.conexion.findUnique({ where: this.donde(corredoraId) });
     if (!c) return null;
     return formatearNumero(this.numeroDeConexion((c.datos ?? {}) as { locationId?: string; numero?: string }));
@@ -535,7 +556,9 @@ export class WechatiaService {
     };
   }
 
-  async cliente(corredoraId: string) {
+  async cliente(corredoraId: string): Promise<Wechatia | null> {
+    // Meta propio: el mismo cliente, pero envía por asset-channels (nunca toca la cuenta de wechatia)
+    if (await this.esCanales(corredoraId)) return this.clienteCanales ? await this.clienteCanales(corredoraId) : null;
     const c = await this.credenciales(corredoraId);
     return c ? new Wechatia(c) : null;
   }
@@ -549,6 +572,18 @@ export class WechatiaService {
   }
 
   async estado(u: UsuarioToken) {
+    if (await this.esCanales(u.corredoraId)) {
+      const e = await this.estadoCanales?.(u.corredoraId).catch(() => null);
+      return {
+        conectado: !!e?.conectado,
+        estado: e?.conectado ? 'activa' : null,
+        locationId: null,
+        numero: formatearNumero(e?.numero),
+        conectadoEn: null,
+        error: null,
+        puedeConectar: u.rol === 'ADMIN',
+      };
+    }
     const c = await this.db.conexion.findUnique({ where: this.donde(u.corredoraId) });
     const d = (c?.datos ?? {}) as { locationId?: string; numero?: string };
     return {

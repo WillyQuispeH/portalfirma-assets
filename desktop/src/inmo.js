@@ -107,7 +107,7 @@ const MAX = { titulo: 160, codigo: 40, direccion: 300, unidad: 40, comuna: 80, r
 const VACIO = { etiquetas: [], fotos: [], leads: [], portales: {}, venta: false, arriendo: false, amoblado: false };
 const ENTEROS = ['dormitorios', 'banos', 'estacionamientos', 'bodegas'];
 const CAMPOS_PER = ['nombre', 'rut', 'tipo', 'email', 'telefono', 'direccion', 'estadoCivil', 'profesion', 'nacionalidad', 'roles', 'notas'];
-const EXTRA_PER = ['leadId', 'corredor']; // van en `extra` de la persona (la API los devuelve al mismo nivel)
+const EXTRA_PER = ['leadId', 'corredor', 'convIds']; // van en `extra` de la persona (la API los devuelve al mismo nivel)
 const esWeb = (u) => /^https?:\/\//.test(String(u || ''));
 
 // comparación tolerante: '' = null = [] = {} y sin importar el orden de las claves (JSONB las reordena)
@@ -843,16 +843,19 @@ async function guardarPersona(o) {
 const digT = (t) => String(t || '').replace(/\D/g, '').slice(-9);
 let colaLeads = Promise.resolve();
 function personaDesdeLead(l, opts = {}) { const r = colaLeads.then(() => personaDesdeLead0(l, opts)); colaLeads = r.catch(() => null); return r; }
-function deLead(l) { // la persona que ya corresponde a un lead: por su id, RUT, celular o correo
+// las conversaciones de Meta del lead (Messenger / Instagram: meta:<canal>:<cuenta>:<persona>): el id con que se reconoce a quien escribe
+const convsDe = (l) => [...new Set((l.canales || []).map((c) => c?.conv).filter(Boolean))];
+function deLead(l) { // la persona que ya corresponde a un lead: por su id, el id de su conversación en Meta, RUT, celular o correo
+  const cv = convsDe(l);
   const t = digT(l.telefono); const em = String(l.email || '').toLowerCase().trim();
-  return (l.personaId && C().find((x) => x.id === l.personaId)) || (l.rut && validRut(l.rut) && porRut(l.rut))
+  return (l.personaId && C().find((x) => x.id === l.personaId)) || (cv.length && C().find((x) => (x.convIds || []).some((v) => cv.includes(v)))) || (l.rut && validRut(l.rut) && porRut(l.rut))
     || (t.length >= 8 && C().find((x) => digT(x.telefono) === t)) || (em && C().find((x) => String(x.email || '').toLowerCase() === em)) || null;
 }
 function nuevaDeLead(l, esLead) {
   const t = digT(l.telefono); const em = String(l.email || '').toLowerCase().trim(); const nombre = String(l.nombre || '').trim() || String(l.chatCon || '').trim();
   if (!nombre && !t && !em) return null;
   return { nombre: nombre || l.telefono || l.email || 'Interesado', rut: '', tipo: 'natural', email: em, telefono: String(l.telefono || '').trim(), direccion: '', estadoCivil: '', profesion: '', nacionalidad: 'chilena',
-    roles: ['interesado'], notas: '', ...(esLead ? { leadId: l.id } : {}), ...(l.corredor !== undefined ? { corredor: l.corredor || null } : {}) };
+    roles: ['interesado'], notas: '', ...(convsDe(l).length ? { convIds: convsDe(l) } : {}), ...(esLead ? { leadId: l.id } : {}), ...(l.corredor !== undefined ? { corredor: l.corredor || null } : {}) };
 }
 const llegoLog = (p, l, esLead) => log(p.id, `Llegó como interesado por ${l.origenTxt || l.origen || 'un canal'}${l.ig?.usuario ? ' (@' + l.ig.usuario + ')' : ''}`, { tipo: 'lead', ...(esLead ? { ref2: l.id } : {}) });
 // lo que llega después se agrega (sin pisar lo que ya estaba) y queda en el historial
@@ -861,11 +864,14 @@ function completarDeLead(p, l, { evento = null, esLead = true, nueva = false } =
   const em = String(l.email || '').toLowerCase().trim(); const nombre = String(l.nombre || '').trim() || String(l.chatCon || '').trim();
   const agregado = [];
   const poner = (k, v, txt) => { v = String(v || '').trim(); if (v && !String(p[k] || '').trim()) { p[k] = v; agregado.push(txt); } };
-  if (p.nombre === 'Interesado' || /^[+\d\s().-]+$/.test(p.nombre) || /@/.test(p.nombre)) { if (nombre && !/^[+\d\s().-]+$/.test(nombre)) { p.nombre = nombre; agregado.push('nombre'); } }
+  // el nombre provisional («Interesado», un teléfono, un correo o «Cliente de Facebook Messenger» cuando Meta aún no daba el nombre) se cambia por el real
+  const provisorio = (n) => n === 'Interesado' || /^[+\d\s().-]+$/.test(n) || /@/.test(n) || /^Cliente de (Facebook Messenger|Instagram|WhatsApp)$/i.test(n);
+  if (provisorio(p.nombre)) { if (nombre && !provisorio(nombre)) { p.nombre = nombre; agregado.push('nombre'); } }
   poner('telefono', l.telefono, 'teléfono'); if (!API || emailOk(em)) poner('email', em, 'correo');
   if (l.rut && validRut(l.rut) && !p.rut && !(porRut(l.rut) && porRut(l.rut) !== p)) { p.rut = fmtRut(l.rut); agregado.push('RUT'); }
   p.roles ||= []; if (!p.roles.includes('interesado') && !p.roles.length) p.roles.push('interesado');
   if (esLead) p.leadId ||= l.id;
+  { const cv = convsDe(l); const ya = p.convIds || []; if (cv.some((v) => !ya.includes(v))) p.convIds = [...new Set([...ya, ...cv])]; }
   if (l.corredor !== undefined && (p.corredor?.id || null) !== (l.corredor?.id || null)) p.corredor = l.corredor || null;
   if (agregado.length && !nueva) log(p.id, `Se agregó su ${agregado.join(', ')} (desde Leads)`, { tipo: 'lead', ref2: l.id });
   if (evento) log(p.id, evento, { tipo: 'lead', ref2: l.id });

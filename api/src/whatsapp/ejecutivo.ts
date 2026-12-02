@@ -105,8 +105,8 @@ export class EjecutivoService {
   }
 
   async vincular(u: UsuarioToken, b: z.infer<typeof vincularEsquema>) {
-    if (!(await this.wa.credenciales(u.corredoraId)))
-      throw new BadRequestException('Primero conecta el WhatsApp de la empresa (clave de wechatia).');
+    if (!(await this.wa.conectado(u.corredoraId)))
+      throw new BadRequestException('Primero conecta el WhatsApp de la empresa.');
     const previo = await this.db.waVinculo.findUnique({ where: { usuarioId: u.sub } });
     const datos = {
       ...((previo?.datos ?? {}) as DatosVinculo),

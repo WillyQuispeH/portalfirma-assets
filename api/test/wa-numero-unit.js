@@ -8,7 +8,7 @@ const conexiones = new Map();
 const db = { conexion: {
   findUnique: async ({ where }) => conexiones.get(where.corredoraId_proveedor_dueno.corredoraId) ?? null,
   update: async ({ where, data }) => { for (const [k, c] of conexiones) if (c.id === where.id) conexiones.set(k, { ...c, ...data }); },
-} };
+}, corredora: { findUnique: async () => ({ mensajeria: 'WECHATIA' }) } };
 const cifrado = { cifrar: (t) => t, descifrar: (t) => t };
 const cfg = (o) => ({ get: (k) => o[k] });
 const con = (id, datos) => conexiones.set(id, { id: 'cx-' + id, estado: 'activa', accesoCif: 'pit-x', datos });
