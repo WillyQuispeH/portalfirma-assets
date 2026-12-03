@@ -4,7 +4,8 @@
 //  · POST   /v1/interno/conexiones/iniciar       { corredoraId, usuarioId?, tipo } → { url } que la app abre en el navegador;
 //  · GET    /v1/interno/conexiones?corredoraId=  conexiones y cuentas de la corredora (sin tokens);
 //  · PUT    /v1/interno/whatsapp/principal { corredoraId, numeroId }  el número de WhatsApp que se usa por defecto;
-//  · DELETE /v1/interno/conexiones/:id?corredoraId=  desconectar.
+//  · DELETE /v1/interno/conexiones/:id?corredoraId=  desconectar;
+//  · POST   /v1/interno/leads/traer { corredoraId }  lee de Meta los leads de los formularios de sus páginas.
 import {
   Body,
   CanActivate,
@@ -27,6 +28,7 @@ import { timingSafeEqual } from 'crypto';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import type { Env } from '../config/env';
 import { ConexionesService } from './conexiones';
+import { WebhookService } from '../meta/webhook';
 
 @Injectable()
 export class ClaveInternaGuard implements CanActivate {
@@ -49,6 +51,10 @@ class IniciarDto {
   @IsIn(['FACEBOOK', 'WHATSAPP']) tipo!: 'FACEBOOK' | 'WHATSAPP';
 }
 
+class CorredoraDto {
+  @IsUUID() corredoraId!: string;
+}
+
 class PrincipalDto {
   @IsUUID() corredoraId!: string;
   @IsString() @MaxLength(40) numeroId!: string;
@@ -57,7 +63,10 @@ class PrincipalDto {
 @UseGuards(ClaveInternaGuard)
 @Controller('interno')
 export class InternoController {
-  constructor(private readonly conexiones: ConexionesService) {}
+  constructor(
+    private readonly conexiones: ConexionesService,
+    private readonly webhook: WebhookService,
+  ) {}
 
   @Get('estado')
   estado() {
@@ -82,5 +91,10 @@ export class InternoController {
   @Delete('conexiones/:id')
   desconectar(@Param('id', ParseUUIDPipe) id: string, @Query('corredoraId', ParseUUIDPipe) corredoraId: string) {
     return this.conexiones.desconectar(corredoraId, id);
+  }
+
+  @Post('leads/traer')
+  traerLeads(@Body() b: CorredoraDto) {
+    return this.webhook.traerLeads(b.corredoraId);
   }
 }

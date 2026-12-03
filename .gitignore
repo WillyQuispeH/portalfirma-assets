@@ -1,3 +1,6 @@
 # llaves y credenciales que llegan como documentos: nunca al repositorio
 docs/*llave*
 docs/*Llave*
+
+# videos de la revisión de Meta (se suben a Meta, no al repo)
+docs/meta-revision/videos/

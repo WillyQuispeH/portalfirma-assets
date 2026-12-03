@@ -1,6 +1,6 @@
 // yarn publica: abre un túnel de ngrok a este servicio (http://localhost:3010) y pone la dirección pública en .env (URL_PUBLICA).
 // Meta exige una dirección https pública para el retorno del login, el webhook y las URLs de borrado de datos. En producción es
-// https://channels.portalfirma.cl; en desarrollo la da ngrok.
+// https://channels-asset.portalfirma.cl; en desarrollo la da ngrok.
 //  · Si ya hay un túnel de ngrok a ese puerto (panel de ngrok en localhost:4040), lo reutiliza.
 //  · Si ngrok YA está abierto (el de la API: la cuenta gratis solo deja un ngrok a la vez), le agrega un túnel «asset-channels»
 //    por su API local en vez de abrir otro, y al cerrar quita solo ese túnel. Con --esperar-agente espera hasta 20 s a que la API

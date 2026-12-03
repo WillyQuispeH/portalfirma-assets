@@ -1358,6 +1358,7 @@ handle('wa:numero', (numero) => waSrv.guardarNumero(numero)); // el número de W
 // Meta propio (asset-channels): solo si soporte pasó a la corredora a «CANALES» (asset-admin); si no, siguen los botones de wechatia
 handle('meta:estado', () => (process.env.PF_MOCK === '1' ? { proveedor: 'WECHATIA', disponible: false, facebook: false, whatsapp: false, conexiones: [] } : asset.llamar('GET', '/canales-meta')));
 handle('meta:iniciar', (tipo) => asset.llamar('POST', '/canales-meta/iniciar', { tipo })); // devuelve { url } para abrir el inicio de sesión de Meta
+handle('meta:traerLeads', () => asset.llamar('POST', '/canales-meta/leads/traer')); // leads de los formularios de Facebook, leídos de Meta
 handle('meta:desconectar', (id) => asset.llamar('DELETE', `/canales-meta/${encodeURIComponent(String(id))}`));
 // Convecta: la cuenta (clave de suscripción) de la corredora, guardada en el servidor; la conecta el administrador
 handle('cv:estado', () => (process.env.PF_MOCK === '1' ? { disponible: true, conectado: true, propia: true, admin: true } : asset.llamar('GET', '/convecta/conexion')));

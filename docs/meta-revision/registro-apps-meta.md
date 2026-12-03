@@ -1,13 +1,13 @@
 # Registro de las apps de Meta (desarrollo y producción)
 
-Regla (2026-11-27): **todo lo que se hace en la app de desarrollo se repite igual en la de producción.** Este archivo anota cada cambio, en orden, para poder repetirlo. Lo que cambia entre las dos son solo las direcciones (ngrok vs. `channels.portalfirma.cl`), el ID/clave de la app y el Config ID.
+Regla (2026-11-27): **todo lo que se hace en la app de desarrollo se repite igual en la de producción.** Este archivo anota cada cambio, en orden, para poder repetirlo. Lo que cambia entre las dos son solo las direcciones (ngrok vs. `channels-asset.portalfirma.cl`), el ID/clave de la app y el Config ID.
 
 | | Producción (la que se revisa) | Desarrollo (clon de prueba) |
 |---|---|---|
 | Nombre | PortalFirma Asset | PortalFirma Asset Dev |
 | ID de la app | 2257639948968043 | 1526831045952116 |
 | Negocio (portfolio) | PortalFirma (id 994916185109623), verificado | el mismo |
-| Direcciones | `https://channels.portalfirma.cl` (aún no existe) | ngrok: `https://bachelorly-noninformatively-cheree.ngrok-free.dev` |
+| Direcciones | `https://channels-asset.portalfirma.cl` (aún no existe) | ngrok: `https://bachelorly-noninformatively-cheree.ngrok-free.dev` |
 | Modo | sin publicar → Live al aprobarse la revisión | sin publicar siempre |
 
 ## Estado de la app de producción al 2026-11-27 (punto de partida del clon)
@@ -31,7 +31,7 @@ _(se van agregando abajo, con fecha y qué se tocó)_
 
 
 ### 2026-11-27 · Ajustes de OAuth (Inicio de sesión con Facebook para empresas › Configurar)
-Hecho en DEV (app 1526831045952116); **repetir en PRODUCCIÓN** con `https://channels.portalfirma.cl` en vez de ngrok:
+Hecho en DEV (app 1526831045952116); **repetir en PRODUCCIÓN** con `https://channels-asset.portalfirma.cl` en vez de ngrok:
 - URI de redireccionamiento de OAuth válidos: `<dirección>/v1/meta/callback`.
 - **Iniciar sesión con el SDK para JavaScript = Sí** (obligatorio para el registro de WhatsApp) y **Dominios permitidos para el SDK** = `<dirección>` (Meta lo guarda con «/» final).
 - URL de autorización cancelada: `<dirección>/v1/meta/desautorizar`.
@@ -48,7 +48,7 @@ Hecho en DEV; **repetir en PRODUCCIÓN** (en producción ya existen, con otros I
   - Config ID en DEV: **2370637513692405** (producción: 2479933565749265).
 
 ### 2026-11-27 · Webhooks
-Hecho en DEV; **repetir en PRODUCCIÓN** con `https://channels.portalfirma.cl/v1/meta/webhook` y el token de verificación de producción (distinto al de desarrollo). Ruta en Meta: Casos de uso › Personalizar › (WhatsApp) Configuración / (Messenger o Instagram) Webhooks. En todos: «Verificar y guardar» y después suscribir los campos **uno por uno, esperando el aviso «Se suscribió correctamente»** (si se activan muy rápido, Meta ignora varios):
+Hecho en DEV; **repetir en PRODUCCIÓN** con `https://channels-asset.portalfirma.cl/v1/meta/webhook` y el token de verificación de producción (distinto al de desarrollo). Ruta en Meta: Casos de uso › Personalizar › (WhatsApp) Configuración / (Messenger o Instagram) Webhooks. En todos: «Verificar y guardar» y después suscribir los campos **uno por uno, esperando el aviso «Se suscribió correctamente»** (si se activan muy rápido, Meta ignora varios):
 - **WhatsApp** (10): `account_alerts`, `account_update`, `history`, `message_template_quality_update`, `message_template_status_update`, `messages`, `phone_number_name_update`, `phone_number_quality_update`, `smb_app_state_sync`, `smb_message_echoes`.
 - **Page** (4): `messages`, `messaging_postbacks`, `message_echoes`, `leadgen`.
 - **Instagram** (3): `messages`, `messaging_postbacks`, `messaging_referral`.
@@ -56,7 +56,7 @@ Hecho en DEV; **repetir en PRODUCCIÓN** con `https://channels.portalfirma.cl/v1
 
 ### 2026-11-27 · Conexión de `asset-channels` con cada app
 - `asset-channels/.env` (desarrollo) → app DEV: `META_APP_ID=1526831045952116`, su clave secreta, `META_CONFIG_ID_FACEBOOK=1017470107392333`, `META_CONFIG_ID_WHATSAPP=2370637513692405`, `META_WEBHOOK_TOKEN` (el mismo que se puso en los webhooks de DEV).
-- `asset-channels/.env.production` → app de PRODUCCIÓN (`2257639948968043`, Config IDs `2146009592709609` y `2479933565749265`): sin cambios; cuando exista `channels.portalfirma.cl` se le ponen las URL de producción en Meta.
+- `asset-channels/.env.production` → app de PRODUCCIÓN (`2257639948968043`, Config IDs `2146009592709609` y `2479933565749265`): sin cambios; cuando exista `channels-asset.portalfirma.cl` se le ponen las URL de producción en Meta.
 - La clave secreta se lee desde Configuración › Básica › «Mostrar» (pide la contraseña de Facebook) y nunca se escribe en documentos ni en git.
 - Pendiente en DEV: reiniciar `asset-channels`; para recibir mensajes reales hay que dejar la app DEV en modo Live (política de privacidad, términos, categoría e icono).
 
@@ -66,9 +66,9 @@ Hecho en DEV; **repetir en PRODUCCIÓN** con `https://channels.portalfirma.cl/v1
 - **URL de las condiciones del servicio:** `https://www.portalfirma.cl/asset/terminos-del-servicio` (idem).
 - **Categoría:** Negocios y páginas.
 - **Icono:** `desktop/build/icon.png` (1024×1024). Meta no toma el archivo por el selector: se sube arrastrando y soltando, se pulsa «Aplicar» y luego «Guardar cambios».
-- **Eliminación de datos de usuario:** URL de devolución de llamada `<dirección>/v1/meta/borrar-datos` (en producción sigue con ngrok hasta tener `channels.portalfirma.cl`).
+- **Eliminación de datos de usuario:** URL de devolución de llamada `<dirección>/v1/meta/borrar-datos` (en producción sigue con ngrok hasta tener `channels-asset.portalfirma.cl`).
 - Correo de contacto: el que ya tenía cada app. Sitio web / plataformas (iOS, Android…): sin agregar.
-- Pendiente para Live/revisión: cambiar en PRODUCCIÓN las direcciones de ngrok por `https://channels.portalfirma.cl`.
+- Pendiente para Live/revisión: cambiar en PRODUCCIÓN las direcciones de ngrok por `https://channels-asset.portalfirma.cl`.
 
 ### 2026-12-01 · Proveedor de tecnología en la app de desarrollo
 - Panel › «Conviértete en proveedor de tecnología» › «Sí, soy proveedor de tecnología» (irreversible). Sin esto el registro insertado de WhatsApp muestra «PortalFirma no puede registrar clientes en este momento». La app de producción ya lo tenía desde el 2026-11-27.

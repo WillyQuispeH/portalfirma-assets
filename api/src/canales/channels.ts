@@ -3,6 +3,7 @@
 //  · GET    /v1/canales-meta              ¿está disponible? + conexiones y cuentas de la corredora (sin tokens);
 //  · POST   /v1/canales-meta/iniciar      { tipo: FACEBOOK | WHATSAPP } → { url } que la app abre en el navegador (solo ADMIN);
 //  · DELETE /v1/canales-meta/:id          desconectar (solo ADMIN);
+//  · POST   /v1/canales-meta/leads/traer  trae de Meta los leads de los formularios de las páginas conectadas;
 //  · POST   /v1/canales/eventos           (público, firmado) asset-channels entrega mensajes, leads y cambios de conexión.
 // Los eventos se guardan una sola vez (eventos_canales, por el id del evento): channels reintenta hasta recibir 2xx.
 import {
@@ -214,6 +215,13 @@ export class ChannelsService implements OnModuleInit {
     return this.pedir<{ ok: boolean }>('DELETE', `conexiones/${id}?corredoraId=${u.corredoraId}`);
   }
 
+  /** lee de Meta los leads de los formularios de la corredora; llegan a Leads por el mismo camino que el aviso */
+  traerLeads(u: UsuarioToken) {
+    return this.pedir<{ paginas: number; formularios: number; leads: number; errores: string[] }>('POST', 'leads/traer', {
+      corredoraId: u.corredoraId,
+    });
+  }
+
   /** evento firmado de asset-channels: se verifica, se guarda una sola vez y se responde 200 (aunque sea repetido) */
   async recibirEvento(crudo: unknown, firma: string | undefined) {
     if (!this.secreto || !Buffer.isBuffer(crudo) || !eventoChannelsValido(crudo, firma, this.secreto))
@@ -263,6 +271,12 @@ export class CanalesMetaController {
   @Post('iniciar')
   iniciar(@UsuarioActual() u: UsuarioToken, @Body() b: IniciarDto) {
     return this.s.iniciar(u, b.tipo);
+  }
+
+  @Post('leads/traer')
+  @HttpCode(200)
+  traerLeads(@UsuarioActual() u: UsuarioToken) {
+    return this.s.traerLeads(u);
   }
 
   @Delete(':id')

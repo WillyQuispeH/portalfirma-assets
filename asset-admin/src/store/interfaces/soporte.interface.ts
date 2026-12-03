@@ -231,6 +231,22 @@ export interface IIaGeneral {
   corredoras: (IIaCifras & { corredoraId: string; nombre: string; usuarios: number })[];
   claves: (IIaCifras & { clave: string | null })[];
   porDia: (IIaCifras & { dia: string })[];
+  transcripcion: IIaTranscripcion;
+}
+/** transcripción de audios (AssemblyAI / OpenAI): en segundos de audio y costo estimado en USD, aparte de los tokens */
+export interface IIaAudio {
+  llamadas: number;
+  segundos: number;
+  tokens: number;
+  costoUsd: number;
+}
+export interface IIaTranscripcion {
+  total: IIaAudio;
+  modelos: (IIaAudio & { modelo: string; clave: string | null })[];
+  usos: (IIaAudio & { uso: string })[];
+  corredoras: (IIaAudio & { corredoraId: string; nombre: string })[];
+  porDia: (IIaAudio & { dia: string })[];
+  ultimas: { id: string; fecha: string; corredora: string; usuario: string | null; uso: string; modelo: string; clave: string | null; segundos: number | null; tokens: number | null; costoUsd: number }[];
 }
 export interface IIaCorredora {
   dias: number | null;
@@ -241,6 +257,7 @@ export interface IIaCorredora {
   modelos: (IIaCifras & { modelo: string })[];
   claves: (IIaCifras & { clave: string | null })[];
   porDia: (IIaCifras & { dia: string })[];
+  transcripcion: IIaTranscripcion;
 }
 
 /** las integraciones de un usuario (GET /soporte/usuario-integraciones) */

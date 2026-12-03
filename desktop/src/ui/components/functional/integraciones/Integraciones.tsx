@@ -194,6 +194,14 @@ export function IntegracionesContenido() {
                 if (r.ok && r.data?.url) { abrirUrl(r.data.url); toast('Termina la conexión en el navegador y vuelve a Asset.', 6000); }
                 else toast(r.error || 'No se pudo iniciar la conexión con Meta.', 6000);
               }}
+              traerLeads={async () => {
+                const r = await svc.metaTraerLeads().catch((e: Error) => ({ ok: false, error: e.message, data: undefined }));
+                if (!r.ok || !r.data) { toast(r.error || 'No se pudieron traer los leads de Facebook.', 6000); return; }
+                const { formularios, leads, errores } = r.data;
+                toast(errores.length && !formularios ? 'No se pudieron leer los formularios de la página.'
+                  : leads ? `${leads} lead${leads === 1 ? '' : 's'} de ${formularios} formulario${formularios === 1 ? '' : 's'}: los nuevos aparecen en Leads.`
+                  : formularios ? 'Los formularios no tienen leads nuevos.' : 'La página no tiene formularios.', 6000);
+              }}
               desconectar={(id) => accion('meta', () => svc.metaDesconectar(id), 'Cuenta de Meta desconectada.')} />
           </Lista>
         </Card>
@@ -513,9 +521,10 @@ function Confirmar({ id, cargando, alCancelar, alConfirmar, children }: { id: st
 // Solo se ve cuando soporte pasó a la corredora a «Meta propio». «Conectar» abre el inicio de sesión de Meta en el
 // navegador (Facebook e Instagram); WhatsApp tiene su propio registro. El administrador conecta y desconecta.
 
-function MetaPropio({ meta, admin, ocupado, conectar, desconectar }: {
+function MetaPropio({ meta, admin, ocupado, conectar, traerLeads, desconectar }: {
   meta: IMetaEstado; admin: boolean; ocupado: boolean;
   conectar: (tipo: 'FACEBOOK' | 'WHATSAPP') => void;
+  traerLeads: () => Promise<void>;
   desconectar: (id: string) => void;
 }) {
   const activas = meta.conexiones.filter((c) => c.estado === 'ACTIVA');
@@ -523,6 +532,7 @@ function MetaPropio({ meta, admin, ocupado, conectar, desconectar }: {
   const fb = de('FACEBOOK'); const wa = de('WHATSAPP');
   const nombres = (l: IMetaConexion[]) => l.flatMap((c) => c.activos.filter((a) => a.nombre).map((a) => a.nombre)).join(', ') || l.map((c) => c.metaNombre).filter(Boolean).join(', ');
   const puede = admin && meta.puedeConectar !== false;
+  const [trayendo, setTrayendo] = useState(false);
   if (!meta.disponible) return (
     <Fila id="meta" logo={<Logo letra="M" color="#0866ff" />} nombre="Meta" estado="sin-conectar"
       detalle="Todavía no está activado en el servidor de Asset." />
@@ -531,6 +541,8 @@ function MetaPropio({ meta, admin, ocupado, conectar, desconectar }: {
     <Fila id="meta-facebook" logo={<Logo letra="f" color="#1877f2" />} nombre="Facebook e Instagram"
       detalle={fb.length ? `${nombres(fb) || 'Cuenta conectada'}. Mensajes de tu página y de Instagram, y formularios de anuncios.` : 'Mensajes de tu página de Facebook, de Instagram y formularios de anuncios: los interesados entran como leads.'}
       estado={fb.length ? 'conectado' : 'sin-conectar'}>
+      {fb.length > 0 && <Boton tamano="sm" variante="secundario" icono="download" cargando={trayendo}
+        onClick={async () => { setTrayendo(true); try { await traerLeads(); } finally { setTrayendo(false); } }}>Traer leads</Boton>}
       {puede && <Boton tamano="sm" variante={fb.length ? 'fantasma' : 'principal'} icono="link" cargando={ocupado} onClick={() => conectar('FACEBOOK')}>{fb.length ? 'Reconectar' : 'Conectar'}</Boton>}
     </Fila>
     <Fila id="meta-whatsapp" logo={<Logo icono="whatsapp" color="#25d366" />} nombre="WhatsApp de la empresa"

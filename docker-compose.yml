@@ -47,7 +47,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # asset-channels: integraciones con Meta (WhatsApp, Facebook, Instagram). nginx (channels.portalfirma.cl) → 127.0.0.1:4571.
+  # asset-channels: integraciones con Meta (WhatsApp, Facebook, Instagram). nginx (channels-asset.portalfirma.cl) → 127.0.0.1:4571.
   # Misma base que la API (asset_prod), esquema channels. Variables en ./asset-channels/.env
   channels:
     build:
@@ -94,6 +94,40 @@ services:
       - ./asset-channels/.env
     command: ["npx", "prisma", "migrate", "deploy"]
     logging: *logging
+
+  # asset-admin: panel de soporte (Next.js). nginx (admin-asset.portalfirma.cl) → 127.0.0.1:4572; reenvía /api-asset a la API.
+  admin:
+    build:
+      context: ./asset-admin
+      target: runner
+    image: asset/admin:latest
+    container_name: asset-admin
+    restart: unless-stopped
+    network_mode: host
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+      - /app/.next/cache:size=100m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+        reservations:
+          cpus: "0.1"
+          memory: 96M
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:4572/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # migraciones de la base (prisma migrate deploy). No queda corriendo: `docker compose run --rm migrar`
   migrar:

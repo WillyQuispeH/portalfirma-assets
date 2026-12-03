@@ -61,6 +61,6 @@ yarn test:e2e             # prueba completa: PostgreSQL desechable en Docker + M
 
 ## Producción
 
-`docker-compose.yml` (servicio `channels`, puerto 4571) y `scripts/nginx/channels.portalfirma.cl.conf`. Misma base que la API (`asset_prod`), esquema `channels`; migraciones con `docker compose run --rm channels-migrar`.
+`docker-compose.yml` (servicio `channels`, puerto 4571) y `scripts/nginx/channels-asset.portalfirma.cl.conf`. Misma base que la API (`asset_prod`), esquema `channels`; migraciones con `docker compose run --rm channels-migrar`.
 
 Si Meta rechaza un envío, la respuesta es **422** `{ message, codigo }` con un texto claro (p. ej. `131047`: pasaron más de 24 horas desde el último mensaje del cliente → usar una plantilla).

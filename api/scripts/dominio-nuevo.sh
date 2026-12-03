@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Habilita api-asset.portalfirma.cl en el nginx del servidor de Asset, junto a asset.matchoncard.cl (que NO se toca):
 #   bash api/scripts/dominio-nuevo.sh
+# Otro dominio (channels, admin): ASSET_DOMINIO=channels-asset.portalfirma.cl ASSET_CONF=asset-channels/scripts/nginx/channels-asset.portalfirma.cl.conf bash api/scripts/dominio-nuevo.sh
 # Antes de nada comprueba que el DNS ya apunte a este servidor; si no, no hace nada. Después:
 #   1) deja un sitio solo-HTTP para el desafío de Let's Encrypt,
 #   2) pide el certificado con certbot (webroot, el mismo método que los otros sitios; se renueva solo),
@@ -15,7 +16,7 @@ SERVIDOR="${ASSET_SERVIDOR:-root@$IP_ESPERADA}"
 CLAVE="${ASSET_CLAVE_SSH:-$HOME/.ssh/id_ed25519}"
 SSH=(ssh -o IdentitiesOnly=yes -i "$CLAVE" -o BatchMode=yes "$SERVIDOR")
 AQUI="$(cd "$(dirname "$0")" && pwd)"
-CONF_COMPLETA="$AQUI/nginx/$DOMINIO.conf"
+CONF_COMPLETA="${ASSET_CONF:-$AQUI/nginx/$DOMINIO.conf}"
 test -f "$CONF_COMPLETA" || { echo "✗ Falta $CONF_COMPLETA"; exit 1; }
 
 echo "› DNS de $DOMINIO (consultado en dns.google)"

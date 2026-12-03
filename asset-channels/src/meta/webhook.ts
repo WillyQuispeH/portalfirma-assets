@@ -162,6 +162,69 @@ export class WebhookService implements OnModuleInit {
     }
   }
 
+  /**
+   * Leads de los formularios de las páginas de la corredora, leídos directamente de Meta (GET /<form>/leads): sirve
+   * cuando el aviso no llegó (p. ej. la app aún no está publicada y Meta no envía el webhook de prueba). Cada lead va a
+   * la API como un «lead.recibido» normal; la API descarta los que ya tiene (por el id del lead).
+   */
+  async traerLeads(corredoraId: string, dias = 90) {
+    const paginas = await this.db.activo.findMany({
+      where: { corredoraId, tipo: 'PAGINA', conexion: { estado: 'ACTIVA' } },
+      include: { conexion: true },
+    });
+    const desde = Math.floor((Date.now() - dias * 86_400_000) / 1000);
+    let formularios = 0;
+    let leads = 0;
+    const errores: string[] = [];
+    for (const pag of paginas) {
+      try {
+        const token = await this.conexiones.tokenDe(pag);
+        const forms = await this.conexiones.siVence(pag, () =>
+          this.meta.todo<{ id: string; name?: string }>(`${pag.externoId}/leadgen_forms`, token, { fields: 'id,name' }),
+        );
+        for (const f of forms) {
+          formularios++;
+          const filas = await this.meta.todo<{
+            id: string;
+            created_time?: string;
+            field_data?: { name: string; values?: string[] }[];
+            ad_id?: string;
+            ad_name?: string;
+            campaign_id?: string;
+            campaign_name?: string;
+            platform?: string;
+          }>(`${f.id}/leads`, token, {
+            fields: 'id,created_time,field_data,ad_id,ad_name,campaign_id,campaign_name,platform',
+            filtering: JSON.stringify([{ field: 'time_created', operator: 'GREATER_THAN', value: desde }]),
+          });
+          for (const l of filas.slice(0, 200)) {
+            leads++;
+            await this.salida.encolar(corredoraId, 'lead.recibido', {
+              activoId: pag.id,
+              leadId: String(l.id),
+              formularioId: f.id,
+              formulario: f.name ?? null,
+              anuncioId: l.ad_id ?? null,
+              campanaId: l.campaign_id ?? null,
+              paginaId: pag.externoId,
+              fecha: l.created_time ? new Date(l.created_time).toISOString() : new Date().toISOString(),
+              campos: Object.fromEntries((l.field_data ?? []).map((x) => [x.name, (x.values ?? []).join(', ')])),
+              respuestas: (l.field_data ?? []).map((x) => ({ campo: x.name, valor: (x.values ?? []).join(', ') })),
+              anuncio: l.ad_name ?? null,
+              campana: l.campaign_name ?? null,
+              plataforma: l.platform ?? null,
+              traido: true,
+            });
+          }
+        }
+      } catch (e) {
+        this.log.warn(`leads de la página ${pag.externoId}: ${(e as Error).message}`);
+        errores.push(`${pag.nombre ?? pag.externoId}: ${(e as Error).message}`);
+      }
+    }
+    return { paginas: paginas.length, formularios, leads, errores };
+  }
+
   /** avisos que quedaron sin procesar (el servicio se reinició o falló algo): se reintentan hasta por un día */
   async reprocesar() {
     const ahora = Date.now();

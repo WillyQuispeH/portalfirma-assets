@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useIa } from "@/store/hooks/useIa.hook";
-import type { IIaCifras } from "@/store/interfaces/soporte.interface";
+import type { IIaAudio, IIaCifras, IIaTranscripcion } from "@/store/interfaces/soporte.interface";
 import Spinner from "@/components/ui/Spinner";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import Badge from "@/components/ui/Badge";
@@ -79,6 +79,98 @@ function PorDia({ filas }: { filas: ({ dia: string } & IIaCifras)[] }) {
   );
 }
 
+// ---- transcripción de audios (AssemblyAI / OpenAI): segundos de audio y costo estimado, aparte de los tokens
+const minutos = (s: number) => (s < 60 ? `${s} s` : `${(s / 60).toLocaleString("es-CL", { maximumFractionDigits: 1 })} min`);
+const usd = (v: number) => `US$ ${v.toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 })}`;
+const fechaCorta = (f: string) => new Date(f).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const CabeceraAudio = ({ primera }: { primera: string }) => (
+  <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-white/5">
+    <tr><th className="p-3 text-left">{primera}</th><th className={th}>Peticiones</th><th className={th}>Audio</th><th className={th}>Tokens</th><th className={th}>Costo est.</th></tr>
+  </thead>
+);
+const CifrasAudio = ({ c }: { c: IIaAudio }) => (
+  <>
+    <td className="p-3 text-right tabular-nums">{n(c.llamadas)}</td>
+    <td className="p-3 text-right tabular-nums">{minutos(c.segundos)}</td>
+    <td className="p-3 text-right tabular-nums text-gray-500">{c.tokens ? n(c.tokens) : "—"}</td>
+    <td className="p-3 text-right font-semibold tabular-nums">{usd(c.costoUsd)}</td>
+  </>
+);
+
+function Transcripcion({ t, general }: { t: IIaTranscripcion; general?: boolean }) {
+  const [verTodas, setVerTodas] = useState(false);
+  const ultimas = verTodas ? t.ultimas : t.ultimas.slice(0, 15);
+  return (
+    <div className="flex flex-col gap-4 border-t border-gray-200 pt-5 dark:border-white/10">
+      <div>
+        <h2 className="text-lg font-bold">Transcripción de audios</h2>
+        <p className="text-sm text-gray-500">Notas de voz de WhatsApp, dictado y actas (AssemblyAI; OpenAI solo de respaldo). Se cobra por minuto de audio: no se suma a los tokens de arriba.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {([["Peticiones", n(t.total.llamadas)], ["Audio", minutos(t.total.segundos)], ["Tokens (OpenAI)", t.total.tokens ? n(t.total.tokens) : "—"], ["Costo estimado", usd(t.total.costoUsd)]] as [string, string][]).map(([k, v]) => (
+          <div key={k} className="rounded-lg border border-gray-200 p-3 dark:border-white/10">
+            <p className="text-xs uppercase text-gray-500">{k}</p>
+            <p className="text-xl font-bold tabular-nums">{v}</p>
+          </div>
+        ))}
+      </div>
+      {!t.total.llamadas ? <p className="text-sm text-gray-500">Todavía no hay audios transcritos en este período.</p> : (
+        <>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Titulo>Por proveedor y modelo</Titulo>
+              <Tabla>
+                <CabeceraAudio primera="Modelo" />
+                <tbody>{t.modelos.map((m) => <tr key={`${m.modelo}|${m.clave}`} className="border-t border-gray-100 dark:border-white/5"><td className="p-3 font-mono text-xs">{m.modelo}<div className="text-gray-400">{claveTxt(m.clave)}</div></td><CifrasAudio c={m} /></tr>)}</tbody>
+              </Tabla>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Titulo nota="(de dónde vino el audio)">Por origen</Titulo>
+              <Tabla>
+                <CabeceraAudio primera="Origen" />
+                <tbody>{t.usos.map((u) => <tr key={u.uso} className="border-t border-gray-100 dark:border-white/5"><td className="p-3 font-mono text-xs">{u.uso}</td><CifrasAudio c={u} /></tr>)}</tbody>
+              </Tabla>
+            </div>
+          </div>
+          {general && t.corredoras.length ? (
+            <div className="flex flex-col gap-2">
+              <Titulo>Por corredora</Titulo>
+              <Tabla>
+                <CabeceraAudio primera="Corredora" />
+                <tbody>{t.corredoras.map((c) => <tr key={c.corredoraId} className="border-t border-gray-100 dark:border-white/5"><td className="p-3"><Link href={`/ia?c=${c.corredoraId}`} className="font-medium text-indigo-700 hover:underline dark:text-indigo-300">{c.nombre}</Link></td><CifrasAudio c={c} /></tr>)}</tbody>
+              </Tabla>
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            <Titulo nota={`(las ${t.ultimas.length} más recientes del período)`}>Peticiones</Titulo>
+            <Tabla>
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-white/5">
+                <tr><th className="p-3 text-left">Fecha</th>{general ? <th className="p-3 text-left">Corredora</th> : null}<th className="p-3 text-left">Usuario</th><th className="p-3 text-left">Origen</th><th className="p-3 text-left">Modelo</th><th className={th}>Audio</th><th className={th}>Costo est.</th></tr>
+              </thead>
+              <tbody>
+                {ultimas.map((x) => (
+                  <tr key={x.id} className="border-t border-gray-100 dark:border-white/5">
+                    <td className="p-3 whitespace-nowrap tabular-nums">{fechaCorta(x.fecha)}</td>
+                    {general ? <td className="p-3">{x.corredora}</td> : null}
+                    <td className="p-3">{x.usuario ?? <span className="text-gray-500">Sistema</span>}</td>
+                    <td className="p-3 font-mono text-xs">{x.uso}</td>
+                    <td className="p-3 font-mono text-xs">{x.modelo}</td>
+                    <td className="p-3 text-right tabular-nums">{x.segundos != null ? minutos(x.segundos) : `${n(x.tokens ?? 0)} tokens`}</td>
+                    <td className="p-3 text-right tabular-nums">{usd(x.costoUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Tabla>
+            {t.ultimas.length > 15 ? (
+              <div className="flex justify-end"><button type="button" className="text-sm text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setVerTodas(!verTodas)}>{verTodas ? "Ver menos" : `Ver las ${t.ultimas.length}`}</button></div>
+            ) : null}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function General({ dias }: { dias: string }) {
   const { general: g, onLoading, error, iaGeneral } = useIa();
   useEffect(() => { void iaGeneral(dias ? Number(dias) : undefined); }, [dias, iaGeneral]);
@@ -120,6 +212,7 @@ function General({ dias }: { dias: string }) {
           </tbody>
         </Tabla>
       </div>
+      {g.transcripcion ? <Transcripcion t={g.transcripcion} general /> : null}
     </div>
   );
 }
@@ -181,6 +274,7 @@ function DeCorredora({ id, dias }: { id: string; dias: string }) {
           </Tabla>
         </div>
       </div>
+      {d.transcripcion ? <Transcripcion t={d.transcripcion} /> : null}
     </div>
   );
 }
@@ -199,7 +293,7 @@ function Contenido() {
         </div>
         <Select id="periodo" label="Período" value={dias} onChange={(e) => setDias(e.target.value)} opciones={PERIODOS} />
       </div>
-      <p className="text-xs text-gray-500">Tokens = entrada + salida + caché. Los audios de WhatsApp (transcripción de OpenAI) no se registran aquí.</p>
+      <p className="text-xs text-gray-500">Tokens = entrada + salida + caché de la IA de texto. La transcripción de audios va al final, en minutos y costo estimado.</p>
       {c ? <DeCorredora id={c} dias={dias} /> : <General dias={dias} />}
     </section>
   );

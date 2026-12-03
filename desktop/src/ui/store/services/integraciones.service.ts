@@ -22,6 +22,7 @@ export const integracionesService = {
   meta: () => apiCruda<IMetaEstado>('metaEstado'),
   metaIniciar: (tipo: 'FACEBOOK' | 'WHATSAPP') => apiCruda<{ url: string }>('metaIniciar', tipo),
   metaDesconectar: (id: string) => apiCruda('metaDesconectar', id),
+  metaTraerLeads: () => apiCruda<{ paginas: number; formularios: number; leads: number; errores: string[] }>('metaTraerLeads'),
   guardarNumeroWa: (numero: string) => apiCruda('waNumero', numero),
   pfApi: () => apiCruda<IPfApiEstado>('pfApiEstado'),
   pfApiConectar: (o: { id: string; customerId: string; email: string; password: string }) => apiCruda<IPfApiEstado>('pfApiConectar', o),
