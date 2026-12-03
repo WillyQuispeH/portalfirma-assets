@@ -15,6 +15,7 @@ import EstadoVacio from '../../ui/EstadoVacio';
 import { FinalizarAviso } from './Modales';
 import { IconoDoc, ListaActividad, TONO_FIRMA, copiarCorreo, estadoFirma, whatsapp } from './comun';
 import { useFicha } from '../../../store/hooks/useFicha.hook';
+import { usePerfil } from '../../../store/hooks/usePerfil.hook';
 import {
   abrirNegocio, abrirPortales, abrirUrl, avisar, crearPersona, nuevoNegocioDe, operacionEnAgente,
   publicarEnPortalInmobiliario, seguimientoFirmas, toast,
@@ -163,6 +164,27 @@ function EnlaceAviso({ url, portal }: { url: string; portal: string }) {
   );
 }
 
+const ACCION_PI: Record<string, string> = { publicar: 'Publicar', actualizar: 'Actualizar', pausar: 'Pausar', activar: 'Reactivar', finalizar: 'Finalizar' };
+
+/** lo que un corredor pidió en Portal Inmobiliario y espera al administrador: él lo aprueba (se hace) o lo rechaza */
+function PendientesAviso({ op, pendientes }: { op: TOperacion; pendientes: Record<string, { en: string; por?: string }> }) {
+  const { fichaAvisoAprobar, fichaAvisoRechazar } = useFicha();
+  const { esAdmin } = usePerfil();
+  const [ocupado, setOcupado] = useState('');
+  const hacer = async (k: string, fn: () => Promise<{ mensaje?: string; error?: string }>) => { setOcupado(k); avisar(await fn(), 6000); setOcupado(''); };
+  return <>
+    {Object.entries(pendientes).map(([accion, x]) => (
+      <span key={accion} data-pi-pendiente={accion} data-op={op} className="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+        <Badge tono="amarillo" punto ajustar>{`Pendiente de aprobación: ${ACCION_PI[accion] || accion}${x.por ? ` · pidió ${x.por}` : ''}`}</Badge>
+        {esAdmin && <span className="tw:flex tw:gap-1.5">
+          <Boton variante="fantasma" tamano="sm" data-pi-rechazar={accion} disabled={!!ocupado} cargando={ocupado === 'r' + accion} onClick={() => hacer('r' + accion, () => fichaAvisoRechazar(op, accion))}>Rechazar</Boton>
+          <Boton tamano="sm" data-pi-aprobar={accion} disabled={!!ocupado} cargando={ocupado === 'a' + accion} onClick={() => hacer('a' + accion, () => fichaAvisoAprobar(op, accion))}>Aprobar</Boton>
+        </span>}
+      </span>
+    ))}
+  </>;
+}
+
 const CANAL_IC: Record<string, string> = { whatsapp: 'whatsapp', question: 'help', call: 'phone', schedule: 'calendar', quotation: 'coins' };
 
 function FilaAviso({ p, op }: { p: IPropiedad; op: TOperacion }) {
@@ -190,6 +212,7 @@ function FilaAviso({ p, op }: { p: IPropiedad; op: TOperacion }) {
             <Boton variante="peligro" tamano="sm" data-pi="closed" data-op={op} disabled={ocupado} onClick={finalizar}>Finalizar</Boton>
           </>}
       </span>
+      {a?.pendientes && Object.keys(a.pendientes).length > 0 && <PendientesAviso op={op} pendientes={a.pendientes} />}
     </div>
   );
 }

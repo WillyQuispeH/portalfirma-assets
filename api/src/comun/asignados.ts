@@ -178,3 +178,27 @@ export const igualJson = (a: unknown, b: unknown) => JSON.stringify(estable(a)) 
 
 export const esUuid = (s: unknown): s is string =>
   typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+
+/**
+ * Qué firmas (procesos y documentos) ve el usuario: el administrador, todas; el corredor, las que envió, las de sus negocios y
+ * las de las propiedades que captó. Lo usan /firmas y las operaciones de Portalfirma.
+ */
+export async function veFirma(
+  db: PrismaService,
+  u: UsuarioToken,
+): Promise<(f: { enviadoPorId: string | null; negocioId: string | null; propiedadIds?: string[] | null }) => boolean> {
+  if (esAdmin(u)) return () => true;
+  const [negs, props] = await Promise.all([
+    db.negocio.findMany({
+      where: { corredoraId: u.corredoraId, corredorId: u.sub, eliminadoEn: null },
+      select: { id: true },
+    }),
+    db.propiedad.findMany({ where: { corredoraId: u.corredoraId, captadorId: u.sub }, select: { id: true } }),
+  ]);
+  const mios = new Set(negs.map((n) => n.id));
+  const captadas = new Set(props.map((p) => p.id));
+  return (f) =>
+    f.enviadoPorId === u.sub ||
+    (!!f.negocioId && mios.has(f.negocioId)) ||
+    (f.propiedadIds ?? []).some((p) => captadas.has(p));
+}

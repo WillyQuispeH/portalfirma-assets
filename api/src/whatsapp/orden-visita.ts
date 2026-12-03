@@ -18,7 +18,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import type { Prisma, Propiedad, PropiedadFoto, Usuario } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { EnvioFirmaService, respuestaEnvio } from '../documentos/envio-firma';
+import { EnvioFirmaService, pdfPropio, pdfPropioEsquema, respuestaEnvio } from '../documentos/envio-firma';
 import type { EnlaceFirmante } from '../conexiones/portalfirma-api';
 import { PersonasService } from '../personas/personas.service';
 import { ActividadService } from '../comun/actividad.service';
@@ -300,17 +300,29 @@ export class OrdenVisitaService {
       if (!dado)
         return { error: `${persona.nombre} no tiene RUT en su ficha: pídeselo para poder enviarle la orden a firmar.` };
       if (!rutValido(dado))
-        return { error: `El RUT ${rutFormato(dado)} no es válido (el dígito verificador no calza): pídele que lo confirme.` };
+        return {
+          error: `El RUT ${rutFormato(dado)} no es válido (el dígito verificador no calza): pídele que lo confirme.`,
+        };
       const otro = await this.db.persona.findFirst({
         where: { corredoraId: c.corredoraId, eliminadoEn: null, rut: dado, id: { not: persona.id } },
         select: { nombre: true },
       });
       if (otro)
-        return { error: `El RUT ${rutFormato(dado)} ya está en la ficha de «${otro.nombre}»: revisa si es la misma persona.` };
+        return {
+          error: `El RUT ${rutFormato(dado)} ya está en la ficha de «${otro.nombre}»: revisa si es la misma persona.`,
+        };
       rut = rutFormato(dado);
       rutNuevo = true;
     }
-    return { persona, nombre: persona.nombre, rut, email, telefono, nacionalidad: persona.nacionalidad ?? '', rutNuevo };
+    return {
+      persona,
+      nombre: persona.nombre,
+      rut,
+      email,
+      telefono,
+      nacionalidad: persona.nacionalidad ?? '',
+      rutNuevo,
+    };
   }
 
   // ---------------------------------------------------------------- los datos del documento
@@ -490,16 +502,16 @@ export class OrdenVisitaService {
   }
 
   /** genera el PDF, lo sube a Portalfirma y lo envía a firmar al visitante (cobra del saldo); luego lo registra */
-  async enviar(c: CtxOrden, a: ArgsOrden): Promise<Record<string, unknown>> {
+  async enviar(c: CtxOrden, a: ArgsOrden, propio?: Buffer): Promise<Record<string, unknown>> {
     const x = await this.armar(c, a);
     if ('error' in x) return { error: x.error };
-    return this.despachar(x);
+    return this.despachar(x, propio);
   }
 
-  private async despachar(x: Armada): Promise<Record<string, unknown>> {
+  private async despachar(x: Armada, propio?: Buffer): Promise<Record<string, unknown>> {
     const { c, p, vis, usuario } = x;
     const numero = await this.tomarNumero(c.corredoraId);
-    const bytes = await this.pdfs.pdf(await this.html(x, numero));
+    const bytes = propio ?? (await this.pdfs.pdf(await this.html(x, numero)));
     const nombreArchivo = `Orden de visita nº ${numero} - ${p.codigo}.pdf`;
     const r = await this.envio.enviar({
       plantilla: 'orden-visita',
@@ -533,7 +545,9 @@ export class OrdenVisitaService {
     const fmt = `${dia} ${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     let negocio = '';
     if (x.negocioId) {
-      const n = await this.db.negocio.findUnique({ where: { id: x.negocioId }, select: { datos: true } }).catch(() => null);
+      const n = await this.db.negocio
+        .findUnique({ where: { id: x.negocioId }, select: { datos: true } })
+        .catch(() => null);
       negocio = (n?.datos as { codigo?: string } | null)?.codigo ?? '';
     }
     return [
@@ -569,12 +583,24 @@ export class OrdenVisitaService {
           roles: ['interesado'],
         });
         personaId = (nueva as { id: string }).id;
-      } else if (vis.persona && (vis.rutNuevo || (!vis.persona.email && vis.email) || (!vis.persona.telefono && vis.telefono)))
+      } else if (
+        vis.persona &&
+        (vis.rutNuevo || (!vis.persona.email && vis.email) || (!vis.persona.telefono && vis.telefono))
+      )
         await this.db.persona.update({
           where: { id: vis.persona.id },
           data: {
             ...(vis.rutNuevo ? { rut: limpioRut(vis.rut), rutFormato: vis.rut } : {}),
-            ...(vis.rutNuevo ? { busqueda: normalizar(vis.nombre, vis.rut, vis.persona.email || vis.email, vis.persona.telefono || vis.telefono) } : {}),
+            ...(vis.rutNuevo
+              ? {
+                  busqueda: normalizar(
+                    vis.nombre,
+                    vis.rut,
+                    vis.persona.email || vis.email,
+                    vis.persona.telefono || vis.telefono,
+                  ),
+                }
+              : {}),
             ...(vis.persona.email ? {} : { email: vis.email }),
             ...(vis.persona.telefono || !vis.telefono ? {} : { telefono: vis.telefono }),
             version: { increment: 1 },
@@ -736,10 +762,12 @@ export class OrdenVisitaService {
     });
     if (ya) return { id: ya.id, codigo: (ya.datos as { codigo?: string } | null)?.codigo ?? null, nuevo: false };
     const u = await this.db.usuario.findUnique({ where: { id: usuarioId }, select: { rol: true } });
-    const servicio = this.modulo.get((await import('../negocios/negocio-acciones.js')).NegocioAccionesService, { strict: false });
+    const servicio = this.modulo.get((await import('../negocios/negocio-acciones.js')).NegocioAccionesService, {
+      strict: false,
+    });
     const r = await servicio.crear(
-      { sub: usuarioId, corredoraId, rol: u?.rol ?? 'CORREDOR', sid: '' } as UsuarioToken,
-      { tipo, propiedadId, clienteId, etapa: 'visita' } as Parameters<typeof servicio.crear>[1],
+      { sub: usuarioId, corredoraId, rol: u?.rol ?? 'CORREDOR', sid: '' },
+      { tipo, propiedadId, clienteId, etapa: 'visita' },
     );
     const doc = r.negocio as { id: string; codigo?: string };
     return { id: doc.id, codigo: doc.codigo ?? null, nuevo: true };
@@ -749,7 +777,9 @@ export class OrdenVisitaService {
    * REGLA: todo negocio nace con su interesado y su propiedad y lleva un código NG-XXX. La orden de visita lo crea al pedirse (antes de
    * enviarla): deja al visitante en el CRM como interesado de la propiedad y abre el negocio en la etapa «visita».
    */
-  private async asegurarNegocio(x: Armada): Promise<{ id: string; codigo: string | null; nuevo: boolean } | { error: string }> {
+  private async asegurarNegocio(
+    x: Armada,
+  ): Promise<{ id: string; codigo: string | null; nuevo: boolean } | { error: string }> {
     const { c, p, vis, usuario } = x;
     try {
       const token = { sub: c.usuarioId, corredoraId: c.corredoraId, rol: usuario.rol, sid: '' };
@@ -895,6 +925,8 @@ const pedidoEsquema = z.object({
   /** si el documento lleva la dirección de la propiedad (por defecto sí) */
   incluirDireccion: z.boolean().optional(),
   negocioId: z.string().trim().max(80).optional(),
+  /** el PDF propio del corredor, en vez del que arma Asset */
+  pdf: pdfPropioEsquema,
 });
 type Pedido = z.infer<typeof pedidoEsquema>;
 const aArgs = (b: Pedido): ArgsOrden => ({
@@ -929,6 +961,6 @@ export class OrdenVisitaController {
   @Post('enviar')
   @HttpCode(200)
   enviar(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(pedidoEsquema)) b: Pedido) {
-    return this.s.enviar({ corredoraId: u.corredoraId, usuarioId: u.sub, texto: '' }, aArgs(b));
+    return this.s.enviar({ corredoraId: u.corredoraId, usuarioId: u.sub, texto: '' }, aArgs(b), pdfPropio(b.pdf));
   }
 }

@@ -16,6 +16,7 @@ import { PropiedadesController } from './propiedades/propiedades.controller';
 import { PropiedadesService } from './propiedades/propiedades.service';
 import { ConvectaController, ConvectaService } from './propiedades/convecta';
 import { KonverController, KonverService } from './conexiones/konver';
+import { AprobacionesPiController, AprobacionesPiService } from './conexiones/aprobaciones-pi';
 import { CorredoraDocController, CorredoraDocService } from './documentos/corredora-doc';
 import { PlantillasDocController, PlantillasDocService } from './documentos/plantillas-doc';
 import { TiposDocumentoController, TiposDocumentoService } from './documentos/tipos-documento';
@@ -44,7 +45,7 @@ import { ContadoresController, RegistrosController, RegistrosService } from './r
 import { CanalesController, WechatiaController, WechatiaService } from './whatsapp/wechatia';
 import { ProgramadosController, ProgramadosService } from './whatsapp/programados';
 import { AvisosController, AvisosService } from './avisos/avisos';
-import { FirmasRondaController, FirmasRondaService } from './firmas/ronda';
+import { FirmasRondaController, FirmasRondaService, PortalfirmaEventosController } from './firmas/ronda';
 import { IaService } from './whatsapp/ia';
 import { IaAppController } from './ia/ia-app';
 import { TranscripcionService } from './ia/transcripcion';
@@ -74,6 +75,7 @@ import { HerramientasFirmas } from './whatsapp/herramientas/documentos-firmas';
 import { LeadsWaService } from './whatsapp/leads-wa';
 import { AvisoLeadController, AvisoLeadService } from './whatsapp/aviso-lead';
 import { AvisoFirmaService } from './whatsapp/aviso-firma';
+import { AvisoAprobacionService } from './whatsapp/aviso-aprobacion';
 import { EnlacesCortosController, EnlacesCortosService } from './archivos/enlaces-cortos';
 import { ClientesService } from './whatsapp/clientes';
 import { PostventaWaService } from './whatsapp/postventa';
@@ -93,6 +95,10 @@ import { SoportePlantillasController, SoportePlantillasService } from './soporte
 import { SoporteDocumentosController, SoporteDocumentosService } from './soporte/soporte-documentos';
 import { SoportePropiedadesController, SoportePropiedadesService } from './soporte/soporte-propiedades';
 import { SoporteIntegracionesController, SoporteIntegracionesService } from './soporte/soporte-integraciones';
+import {
+  SoporteUsuarioIntegracionesController,
+  SoporteUsuarioIntegracionesService,
+} from './soporte/soporte-usuario-integraciones';
 import { PublicacionAutoService } from './conexiones/publicacion-auto';
 import { ChilepropiedadesController, ChilepropiedadesService } from './conexiones/chilepropiedades';
 import { DocumentoRevisionService } from './whatsapp/documento-revision';
@@ -131,6 +137,7 @@ import { ChannelsHttp } from './canales/channels-http';
     TiposDocumentoController,
     CorredoraDocController,
     ConvectaController,
+    AprobacionesPiController,
     KonverController,
     PortalfirmaApiController,
     FotoController,
@@ -165,6 +172,7 @@ import { ChannelsHttp } from './canales/channels-http';
     ProgramadosController,
     AvisosController,
     FirmasRondaController,
+    PortalfirmaEventosController,
     EnviadosController,
     EjecutivoController,
     ObservadorController,
@@ -192,6 +200,7 @@ import { ChannelsHttp } from './canales/channels-http';
     SoporteDocumentosController,
     SoportePropiedadesController,
     SoporteIntegracionesController,
+    SoporteUsuarioIntegracionesController,
     ChilepropiedadesController,
     ActaVisitaController,
     PropiedadesAccionesController,
@@ -209,6 +218,7 @@ import { ChannelsHttp } from './canales/channels-http';
     PropiedadesService,
     ConvectaService,
     KonverService,
+    AprobacionesPiService,
     CorredoraDocService,
     PlantillasDocService,
     TiposDocumentoService,
@@ -265,6 +275,7 @@ import { ChannelsHttp } from './canales/channels-http';
     LeadsWaService,
     AvisoLeadService,
     AvisoFirmaService,
+    AvisoAprobacionService,
     EnlacesCortosService,
     ClientesService,
     PostventaWaService,
@@ -288,6 +299,7 @@ import { ChannelsHttp } from './canales/channels-http';
     SoporteDocumentosService,
     SoportePropiedadesService,
     SoporteIntegracionesService,
+    SoporteUsuarioIntegracionesService,
     PublicacionAutoService,
     ChilepropiedadesService,
     DocumentoRevisionService,

@@ -139,7 +139,13 @@ export class RecordatorioVisitaService implements OnModuleInit, OnModuleDestroy 
     // se reserva antes de enviar: si ya existe, otro lo envió (o lo está enviando)
     try {
       await this.db.registro.create({
-        data: { corredoraId, coleccion: COLECCION, id, usuarioId, datos: { estado: 'enviando', en: new Date().toISOString() } },
+        data: {
+          corredoraId,
+          coleccion: COLECCION,
+          id,
+          usuarioId,
+          datos: { estado: 'enviando', en: new Date().toISOString() },
+        },
       });
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002') return false;
@@ -168,11 +174,16 @@ export class RecordatorioVisitaService implements OnModuleInit, OnModuleDestroy 
         interesado: persona ? [persona.nombre, persona.telefono].filter(Boolean).join(' · ') : 'Sin interesado',
         negocio: codigoNegocio ?? 'Sin negocio',
       };
-      await cli.enviarPlantilla({ telefono, nombre: corredor?.nombre ?? '', etiqueta: ETIQUETA_RECORDATORIO_VISITA, campos });
+      await cli.enviarPlantilla({
+        telefono,
+        nombre: corredor?.nombre ?? '',
+        etiqueta: ETIQUETA_RECORDATORIO_VISITA,
+        campos,
+      });
       await this.enviados.registrar(corredoraId, telefono, { plantilla: true });
       await this.db.registro.update({
         where: clave,
-        data: { datos: { estado: 'enviado', en: new Date().toISOString(), campos } as Prisma.InputJsonObject },
+        data: { datos: { estado: 'enviado', en: new Date().toISOString(), campos } },
       });
       return true;
     } catch (err) {

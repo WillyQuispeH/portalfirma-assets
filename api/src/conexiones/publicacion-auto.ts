@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-base-to-string, @typescript-eslint/no-explicit-any -- respuestas de KONVER y propiedades en el formato de la app (JSON sin tipo) */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-base-to-string -- respuestas de KONVER y propiedades en el formato de la app (JSON sin tipo) */
 // Publicación automática en los portales (en el servidor, con la app cerrada).
 //
 // Cuándo: al importar la cartera desde Convecta (toda la cartera) y al crear o editar una propiedad (solo esa). Solo si la
@@ -22,6 +22,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActividadService } from '../comun/actividad.service';
 import { KonverService } from './konver';
+import { AprobacionesPiService } from './aprobaciones-pi';
 import { WechatiaService } from '../whatsapp/wechatia';
 import { eventosCartera, type EventoCartera } from '../propiedades/propiedades.eventos';
 
@@ -172,7 +173,10 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('PublicacionAuto');
   /** una vuelta a la vez por corredora; lo que llega mientras tanto se junta para la siguiente */
   private readonly enCurso = new Map<string, Promise<void>>();
-  private readonly siguiente = new Map<string, { todo: boolean; ids: Set<string>; motivo: string }>();
+  private readonly siguiente = new Map<
+    string,
+    { todo: boolean; ids: Set<string>; motivo: string; corredores: Map<string, string> }
+  >();
   private readonly oyente = (e: EventoCartera) => void this.alEvento(e);
   private regiones: string[] | null = null;
   /** detalle de los avisos ajenos de Portal Inmobiliario, por «corredora:id» */
@@ -183,6 +187,7 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
     private readonly konver: KonverService,
     private readonly wechatia: WechatiaService,
     private readonly actividad: ActividadService,
+    private readonly aprobaciones: AprobacionesPiService,
   ) {}
 
   onModuleInit() {
@@ -244,16 +249,34 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
       }
       if (!(await this.estado(e.corredoraId)).activo) return;
       if (e.tipo === 'cartera') this.encolar(e.corredoraId, { todo: true, motivo: `importación desde ${e.origen}` });
-      else this.encolar(e.corredoraId, { ids: [e.propiedadId], motivo: 'propiedad creada o editada' });
+      else
+        this.encolar(e.corredoraId, {
+          ids: [e.propiedadId],
+          motivo: 'propiedad creada o editada',
+          ...(e.porCorredor ? { corredores: { [e.propiedadId]: e.porCorredor } } : {}),
+        });
     } catch (err) {
       this.log.warn(`No se pudo revisar la publicación automática: ${(err as Error).message}`);
     }
   }
   /** pide una vuelta (si ya hay una en curso, queda para después: nunca dos a la vez en la misma corredora) */
-  encolar(corredoraId: string, o: { todo?: boolean; ids?: string[]; motivo: string }) {
-    const s = this.siguiente.get(corredoraId) ?? { todo: false, ids: new Set<string>(), motivo: o.motivo };
+  encolar(
+    corredoraId: string,
+    o: { todo?: boolean; ids?: string[]; motivo: string; corredores?: Record<string, string> },
+  ) {
+    const s = this.siguiente.get(corredoraId) ?? {
+      todo: false,
+      ids: new Set<string>(),
+      motivo: o.motivo,
+      corredores: new Map<string, string>(),
+    };
     s.todo ||= !!o.todo;
-    for (const id of o.ids ?? []) s.ids.add(id);
+    for (const id of o.ids ?? []) {
+      s.ids.add(id);
+      // la última edición manda: si la editó un administrador, ya no espera aprobación
+      if (o.corredores?.[id]) s.corredores.set(id, o.corredores[id]);
+      else s.corredores.delete(id);
+    }
     s.motivo = o.motivo;
     this.siguiente.set(corredoraId, s);
     if (!this.enCurso.has(corredoraId)) void this.correr(corredoraId);
@@ -264,7 +287,7 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
         this.siguiente.delete(corredoraId);
         try {
           if (!(await this.estado(corredoraId)).activo) continue;
-          await this.vuelta(corredoraId, s.todo ? null : [...s.ids], s.motivo, true);
+          await this.vuelta(corredoraId, s.todo ? null : [...s.ids], s.motivo, true, s.corredores);
         } catch (e) {
           this.log.error(`Publicación automática de ${corredoraId}: ${(e as Error).message}`);
         }
@@ -664,7 +687,14 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ------------------------------------------------------------------ la vuelta: detectar y (si corresponde) publicar
-  async vuelta(corredoraId: string, ids: string[] | null, motivo: string, publicar: boolean): Promise<Informe> {
+  /** corredores: propiedad → corredor que la editó (no administrador): en Portal Inmobiliario se pide aprobación en vez de publicar */
+  async vuelta(
+    corredoraId: string,
+    ids: string[] | null,
+    motivo: string,
+    publicar: boolean,
+    corredores: Map<string, string> = new Map(),
+  ): Promise<Informe> {
     const inf: Informe = {
       inicio: new Date().toISOString(),
       motivo,
@@ -742,7 +772,8 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
             !(aPI?.itemId && aPI.status !== 'closed')
           ) {
             if (Number.isFinite(cupo) && enPI() >= cupo) inf.portales.pi.cupoAgotado = true;
-            else await this.publicarKonver(corredoraId, p, op, 'portal_inmobiliario', cfg, wa, inf);
+            else
+              await this.publicarKonver(corredoraId, p, op, 'portal_inmobiliario', cfg, wa, inf, corredores.get(p.id));
           }
           // TOCTOC
           const aTT = p.portales?.toctoc?.[op];
@@ -800,8 +831,11 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
     cfg: J,
     wa: string | null,
     inf: Informe,
+    porCorredor?: string,
   ) {
     const portal = destino === 'toctoc' ? 'toctoc' : 'pi';
+    if (portal === 'pi' && porCorredor && p.portales?.pi?.[op]?.pendientes?.publicar)
+      return this.pendiente(inf, p, portal, op, ['espera la aprobación del administrador']);
     const a = await this.armar(corredoraId, p, op, destino, cfg, wa);
     if (a.errores.length) return this.pendiente(inf, p, portal, op, a.errores);
     // el validador oficial (no publica nada)
@@ -813,6 +847,11 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
     if (v.status >= 400 && !(v.status === 422 && dv))
       return this.pendiente(inf, p, portal, op, [this.motivo(v.cuerpo, v.status)]);
     if (dv && dv.valido === false) return this.pendiente(inf, p, portal, op, [this.motivo({ detail: dv }, 422)]);
+    // la editó un corredor: en Portal Inmobiliario no se publica, se pide al administrador (aprobaciones-pi.ts)
+    if (portal === 'pi' && porCorredor) {
+      await this.aprobaciones.pedir(corredoraId, porCorredor, 'publicar', { propiedadId: p.id, op }, true);
+      return this.pendiente(inf, p, portal, op, ['espera la aprobación del administrador']);
+    }
     // publicar
     const r = await this.kv(corredoraId, 'POST', '/v1/propiedades', a.cuerpo).catch((e: Error) => ({
       status: 502,
@@ -842,6 +881,7 @@ export class PublicacionAutoService implements OnModuleInit, OnModuleDestroy {
             error: null,
             via: 'konver',
             auto: true,
+            pendientes: undefined, // publicado: ya no espera aprobación
             ...(typeof d.en_portal_inmobiliario === 'boolean' ? { enPI: d.en_portal_inmobiliario } : {}),
           }
         : {

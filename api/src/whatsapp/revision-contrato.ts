@@ -86,7 +86,8 @@ export class RevisionContratoWaService {
             m.direccion === 'entrante' &&
             m.texto.trim() &&
             !esBoton(m.texto) &&
-            new Date(m.fecha).getTime() > Math.max(new Date(desde).getTime(), d.hastaEn ? new Date(d.hastaEn).getTime() : 0),
+            new Date(m.fecha).getTime() >
+              Math.max(new Date(desde).getTime(), d.hastaEn ? new Date(d.hastaEn).getTime() : 0),
         );
         if (!mios.length) continue;
         if (!(await this.ia.disponible(corredoraId))) continue;
@@ -104,7 +105,9 @@ export class RevisionContratoWaService {
   private async entregadoEn(corredoraId: string, d: Pendiente): Promise<string | null> {
     if (d.via === 'directo') return d.enviadaEn;
     const r = await this.db.registro.findUnique({
-      where: { corredoraId_coleccion_id: { corredoraId, coleccion: 'revisiones_wa', id: `${d.negocioId}:${d.personaId}` } },
+      where: {
+        corredoraId_coleccion_id: { corredoraId, coleccion: 'revisiones_wa', id: `${d.negocioId}:${d.personaId}` },
+      },
     });
     const x = r && !r.eliminadoEn ? (r.datos as { estado?: string; entregadaEn?: string } | null) : null;
     return x?.estado === 'entregada' && x.entregadaEn ? x.entregadaEn : null;
@@ -118,7 +121,10 @@ export class RevisionContratoWaService {
     d: Pendiente,
     mios: MensajeWa[],
   ): Promise<boolean> {
-    const escrito = mios.map((m) => m.texto.trim()).join('\n').slice(0, 1500);
+    const escrito = mios
+      .map((m) => m.texto.trim())
+      .join('\n')
+      .slice(0, 1500);
     let decision: Decision = 'otro';
     let resumen = '';
     try {
@@ -130,7 +136,9 @@ export class RevisionContratoWaService {
       });
       const x = String(j.decision ?? '');
       decision = x === 'aprueba' || x === 'comenta' || x === 'pregunta' ? x : 'otro';
-      resumen = String(j.resumen ?? '').trim().slice(0, 500);
+      resumen = String(j.resumen ?? '')
+        .trim()
+        .slice(0, 500);
     } catch (e) {
       this.log.warn(`no se pudo interpretar la respuesta de ${d.nombre}: ${(e as Error).message}`);
       return false;
@@ -139,13 +147,18 @@ export class RevisionContratoWaService {
     const marcar = (estado: Pendiente['estado']) =>
       this.db.registro.update({
         where: { corredoraId_coleccion_id: { corredoraId, coleccion: f.coleccion, id: f.id } },
-        data: { datos: { ...d, estado, hastaEn: ultima } as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
+        data: {
+          datos: { ...d, estado, hastaEn: ultima },
+          version: { increment: 1 },
+        },
       });
     if (decision === 'otro') {
       await marcar(d.estado);
       return false;
     }
-    const acciones = this.modulo.get((await import('../negocios/negocio-acciones.js')).NegocioAccionesService, { strict: false });
+    const acciones = this.modulo.get((await import('../negocios/negocio-acciones.js')).NegocioAccionesService, {
+      strict: false,
+    });
     const de = await this.rolDe(d);
     const r =
       decision === 'aprueba'
@@ -153,14 +166,19 @@ export class RevisionContratoWaService {
         : await acciones.respuestaContrato(corredoraId, d.negocioId, d.personaId, {
             tipo: 'comenta',
             de,
-            texto: decision === 'pregunta' ? `Pregunta: ${resumen || escrito}` : `${resumen ? resumen + ' — ' : ''}«${escrito.slice(0, 800)}»`,
+            texto:
+              decision === 'pregunta'
+                ? `Pregunta: ${resumen || escrito}`
+                : `${resumen ? resumen + ' — ' : ''}«${escrito.slice(0, 800)}»`,
           });
     if (!r) return false; // el negocio ya no está abierto o la versión cambió: que lo vea el corredor
     await marcar(decision === 'aprueba' ? 'aprobada' : 'esperando');
 
     const propiedad = await this.db.negocio
       .findUnique({ where: { id: d.negocioId }, select: { propiedad: { select: { codigo: true } }, datos: true } })
-      .then((n) => `${(n?.datos as { codigo?: string } | null)?.codigo ?? ''}${n?.propiedad?.codigo ? ' · ' + n.propiedad.codigo : ''}`.trim());
+      .then((n) =>
+        `${(n?.datos as { codigo?: string } | null)?.codigo ?? ''}${n?.propiedad?.codigo ? ' · ' + n.propiedad.codigo : ''}`.trim(),
+      );
     const nombre = d.nombre.split(/\s+/)[0];
     const responder = async (t: string) => {
       const x = await wa.enviarAContacto(cv.contactId!, t);
@@ -168,10 +186,14 @@ export class RevisionContratoWaService {
     };
     let aviso: string;
     if (decision === 'aprueba') {
-      await responder(`Gracias, ${nombre}: quedó registrada tu aprobación del contrato. Te avisaremos cuando esté listo para firmar.`);
+      await responder(
+        `Gracias, ${nombre}: quedó registrada tu aprobación del contrato. Te avisaremos cuando esté listo para firmar.`,
+      );
       aviso = `✅ ${d.nombre} aprobó el contrato V${r.version}${propiedad ? ` (${propiedad})` : ''} por WhatsApp. Aprobaron ${r.aprobados} de ${r.total}.${r.todos ? ' Ya aprobaron todos: puedes enviarlo a firmar.' : ''}`;
     } else if (decision === 'comenta') {
-      await responder(`Gracias, ${nombre}. Le paso tus comentarios a tu corredor para que los revise y te envíe la versión corregida.`);
+      await responder(
+        `Gracias, ${nombre}. Le paso tus comentarios a tu corredor para que los revise y te envíe la versión corregida.`,
+      );
       aviso = `✍️ ${d.nombre} comentó el contrato V${r.version}${propiedad ? ` (${propiedad})` : ''}: «${(resumen || escrito).slice(0, 400)}». Quedó anotado en el contrato; corrígelo y envía una versión nueva.`;
     } else {
       await responder(`Gracias por tu consulta, ${nombre}. Se la paso a tu corredor y te responde a la brevedad.`);
@@ -185,9 +207,18 @@ export class RevisionContratoWaService {
   private async rolDe(d: Pendiente): Promise<string> {
     const n = await this.db.negocio.findUnique({ where: { id: d.negocioId }, select: { datos: true } });
     const vs =
-      (n?.datos as { ciclo?: { contrato?: { versiones?: { firmantes?: { personaId?: string; rol?: string }[] }[] } } } | null)?.ciclo?.contrato
-        ?.versiones ?? [];
+      (
+        n?.datos as {
+          ciclo?: { contrato?: { versiones?: { firmantes?: { personaId?: string; rol?: string }[] }[] } };
+        } | null
+      )?.ciclo?.contrato?.versiones ?? [];
     const rol = String(vs[vs.length - 1]?.firmantes?.find((x) => x.personaId === d.personaId)?.rol ?? '').toLowerCase();
-    return /arrendador|propietario|dueñ/.test(rol) ? 'propietario' : /arrendatario/.test(rol) ? 'arrendatario' : /codeudor|aval/.test(rol) ? 'codeudor' : 'arrendatario';
+    return /arrendador|propietario|dueñ/.test(rol)
+      ? 'propietario'
+      : /arrendatario/.test(rol)
+        ? 'arrendatario'
+        : /codeudor|aval/.test(rol)
+          ? 'codeudor'
+          : 'arrendatario';
   }
 }

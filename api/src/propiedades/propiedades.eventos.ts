@@ -3,7 +3,8 @@
 import { EventEmitter } from 'node:events';
 
 export type EventoCartera =
-  | { tipo: 'propiedad'; corredoraId: string; propiedadId: string }
+  /** porCorredor: id de quien la creó o editó si NO es administrador (su publicación en Portal Inmobiliario espera aprobación) */
+  | { tipo: 'propiedad'; corredoraId: string; propiedadId: string; porCorredor?: string }
   | { tipo: 'cartera'; corredoraId: string; origen: string }
   /** la corredora conectó (o se vio conectada) su cuenta de portales: revisar qué ya está publicado */
   | { tipo: 'portales'; corredoraId: string; forzar: boolean };

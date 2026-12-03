@@ -14,7 +14,7 @@
 //  · POST …/plantillas/propia   { corredoraId, nombre, categoria, cuerpo, ejemplos, botones } una propia de la corredora;
 //  · DELETE …/plantillas?corredoraId=&nombre=        borrar una plantilla de su cuenta.
 // Las plantillas viven en la cuenta de WhatsApp Business de cada corredora: nunca en la de Portalfirma.
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- respuestas JSON de channels */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access -- respuestas JSON de channels */
 import {
   BadRequestException,
   Body,
@@ -150,7 +150,7 @@ export class SoporteMetaService {
       cuerpo: p.cuerpo,
       variables: p.variables,
       botones: (p.botones ?? []).map((x) => x.texto),
-      estado: 'SIN_ENVIAR' as string,
+      estado: 'SIN_ENVIAR',
       motivo: null as string | null,
       /** cómo se llama en Meta la versión vigente (p. ej. asset_x_v2) */
       nombreMeta: null as string | null,
@@ -228,7 +228,8 @@ export class SoporteMetaService {
   /** todas las plantillas de la cuenta de WhatsApp de la corredora, con su texto, y las de Asset con sus versiones */
   async plantillas(corredoraId: string) {
     const e = await this.estado(corredoraId);
-    if (!this.channels.configurado || !e.waba) return { ...e, propias: [] as J[], versiones: {} as Record<string, J[]> };
+    if (!this.channels.configurado || !e.waba)
+      return { ...e, propias: [] as J[], versiones: {} as Record<string, J[]> };
     const r = await this.channels.interno('GET', `whatsapp/plantillas?corredoraId=${corredoraId}`);
     const lista = (r.status === 200 && Array.isArray(r.json) ? r.json : []) as J[];
     const normal = (x: J) => {
@@ -249,7 +250,9 @@ export class SoporteMetaService {
         .filter((x) => versionDe(String(x.nombre)).base === p.nombre)
         .map(normal)
         .sort((a, b) => versionDe(b.nombre).version - versionDe(a.nombre).version);
-    const propias = lista.filter((x) => !PLANTILLAS.some((p) => versionDe(String(x.nombre)).base === p.nombre)).map(normal);
+    const propias = lista
+      .filter((x) => !PLANTILLAS.some((p) => versionDe(String(x.nombre)).base === p.nombre))
+      .map(normal);
     return { ...e, propias, versiones };
   }
 
@@ -265,8 +268,12 @@ export class SoporteMetaService {
     const actual = mejorVersion(p.nombre, lista);
     if (!actual) throw new BadRequestException('Todavía no se ha enviado: usa «Enviar a revisión».');
     if (['APPROVED', 'PENDING', 'IN_APPEAL'].includes(actual.estado))
-      throw new BadRequestException(`Ya está ${actual.estado === 'APPROVED' ? 'aprobada' : 'en revisión'}: no hace falta reenviarla.`);
-    const mayor = Math.max(...lista.map((x) => (versionDe(x.nombre).base === p.nombre ? versionDe(x.nombre).version : 0)));
+      throw new BadRequestException(
+        `Ya está ${actual.estado === 'APPROVED' ? 'aprobada' : 'en revisión'}: no hace falta reenviarla.`,
+      );
+    const mayor = Math.max(
+      ...lista.map((x) => (versionDe(x.nombre).base === p.nombre ? versionDe(x.nombre).version : 0)),
+    );
     const nuevo = nombreVersion(p.nombre, mayor + 1);
     const m = plantillaParaMeta(p, this.apiUrl, nuevo);
     const c = await this.channels.interno('POST', 'whatsapp/plantillas', {
@@ -286,7 +293,10 @@ export class SoporteMetaService {
   /** borra una plantilla de la cuenta (todos sus idiomas); Meta no deja volver a crear ese nombre por un tiempo */
   async borrar(correo: string, corredoraId: string, nombre: string) {
     this.exigirDisponible();
-    const r = await this.channels.interno('DELETE', `whatsapp/plantillas/${encodeURIComponent(nombre)}?corredoraId=${corredoraId}`);
+    const r = await this.channels.interno(
+      'DELETE',
+      `whatsapp/plantillas/${encodeURIComponent(nombre)}?corredoraId=${corredoraId}`,
+    );
     if (r.status !== 200) throw new BadRequestException(String(r.json?.message ?? 'No se pudo borrar la plantilla.'));
     this.channels.olvidarPlantillas(corredoraId);
     this.log.warn(`${correo} borró la plantilla ${nombre} de ${corredoraId}`);
@@ -301,7 +311,11 @@ export class SoporteMetaService {
     const error = validarPropia(b);
     if (error) throw new BadRequestException(error);
     const componentes = construirComponentes(
-      { cuerpo: b.cuerpo.trim(), ejemplos: b.ejemplos.map((x) => x.trim()), botones: b.botones.map((t) => ({ tipo: 'QUICK_REPLY' as const, texto: t.trim() })) },
+      {
+        cuerpo: b.cuerpo.trim(),
+        ejemplos: b.ejemplos.map((x) => x.trim()),
+        botones: b.botones.map((t) => ({ tipo: 'QUICK_REPLY' as const, texto: t.trim() })),
+      },
       this.apiUrl,
     );
     const c = await this.channels.interno('POST', 'whatsapp/plantillas', {
@@ -342,7 +356,12 @@ export class SoporteMetaService {
       });
       if (r.status === 200 || r.status === 201)
         resultados.push({ nombre: p.nombre, ok: true, estado: String(r.json?.estado ?? 'PENDING') });
-      else resultados.push({ nombre: p.nombre, ok: false, error: String(r.json?.message ?? `Meta respondió ${r.status}.`) });
+      else
+        resultados.push({
+          nombre: p.nombre,
+          ok: false,
+          error: String(r.json?.message ?? `Meta respondió ${r.status}.`),
+        });
     }
     this.log.warn(
       `${correo} envió a revisión ${resultados.filter((x) => x.ok).length} de ${quiere.length} plantillas de ${corredoraId}`,
@@ -386,7 +405,10 @@ export class SoporteMetaController {
   }
 
   @Post('meta/whatsapp/plantillas/reenviar')
-  async reenviar(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(nombrePlantillaB)) b: z.infer<typeof nombrePlantillaB>) {
+  async reenviar(
+    @UsuarioActual() u: UsuarioToken,
+    @Body(new ZodPipe(nombrePlantillaB)) b: z.infer<typeof nombrePlantillaB>,
+  ) {
     return this.s.reenviar(await this.soporte.exigir(u), b.corredoraId, b.nombre);
   }
 
@@ -396,7 +418,10 @@ export class SoporteMetaController {
   }
 
   @Delete('meta/whatsapp/plantillas')
-  async borrar(@UsuarioActual() u: UsuarioToken, @Query(new ZodPipe(nombrePlantillaB)) q: z.infer<typeof nombrePlantillaB>) {
+  async borrar(
+    @UsuarioActual() u: UsuarioToken,
+    @Query(new ZodPipe(nombrePlantillaB)) q: z.infer<typeof nombrePlantillaB>,
+  ) {
     return this.s.borrar(await this.soporte.exigir(u), q.corredoraId, q.nombre);
   }
 

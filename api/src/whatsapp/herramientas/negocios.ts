@@ -9,7 +9,19 @@ import { ModuleRef } from '@nestjs/core';
 import type { UsuarioToken } from '../../auth/usuario-actual';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NegocioAccionesService, type Resultado } from '../../negocios/negocio-acciones';
-import { PASOS_POR_TIPO, TIPO_PAGO, MEDIO_PAGO, comisionMonto, etapas, faltantesPago, fdmy, montoTxt, vista, esDia, type Doc } from '../../negocios/negocio-reglas';
+import {
+  PASOS_POR_TIPO,
+  TIPO_PAGO,
+  MEDIO_PAGO,
+  comisionMonto,
+  etapas,
+  faltantesPago,
+  fdmy,
+  montoTxt,
+  vista,
+  esDia,
+  type Doc,
+} from '../../negocios/negocio-reglas';
 import { negocioApp } from '../../negocios/negocios';
 import { LeerComprobanteService, type ComprobanteLeido } from '../../documentos/leer-comprobante';
 // solo el tipo: importar el archivo cerraría un círculo de imports (evaluación → ejecutivo → equipo → estas herramientas); la clase se carga al usarla
@@ -28,15 +40,40 @@ type A = Record<string, unknown>;
 const txt = (a: A, k: string) => (typeof a[k] === 'string' || typeof a[k] === 'number' ? String(a[k]).trim() : '');
 const num = (a: A, k: string) => {
   const v = a[k];
-  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/\./g, '').replace(',', '.'));
+  const n =
+    typeof v === 'number'
+      ? v
+      : Number(
+          String(v ?? '')
+            .replace(/\./g, '')
+            .replace(',', '.'),
+        );
   return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : null;
 };
 const MONEDAS = ['CLP', 'UF', 'USD'];
-const ETAPAS_IA = ['interes', 'visita', 'reserva', 'promesa', 'escritura', 'inscripcion', 'evaluacion', 'contrato', 'entrega'];
+const ETAPAS_IA = [
+  'interes',
+  'visita',
+  'reserva',
+  'promesa',
+  'escritura',
+  'inscripcion',
+  'evaluacion',
+  'contrato',
+  'entrega',
+];
 
-const NEGOCIO = { type: 'string', description: 'Código del negocio (NG-014). Si no sabes cuál es, búscalo con la herramienta «negocios» y pregúntale al corredor.' };
-const CONFIRMADO = { type: 'boolean', description: 'true SOLO después de que el corredor dijo que sí al resumen. Sin él, solo se arma el resumen.' };
-const SUMA_DOS_PASOS = 'SIEMPRE en dos pasos: 1) llámala SIN confirmado: arma el resumen y no cambia nada; muéstraselo al corredor y pregúntale si lo hace. 2) Solo cuando responda que sí, llámala de nuevo con confirmado: true (se ejecuta lo que se mostró).';
+const NEGOCIO = {
+  type: 'string',
+  description:
+    'Código del negocio (NG-014). Si no sabes cuál es, búscalo con la herramienta «negocios» y pregúntale al corredor.',
+};
+const CONFIRMADO = {
+  type: 'boolean',
+  description: 'true SOLO después de que el corredor dijo que sí al resumen. Sin él, solo se arma el resumen.',
+};
+const SUMA_DOS_PASOS =
+  'SIEMPRE en dos pasos: 1) llámala SIN confirmado: arma el resumen y no cambia nada; muéstraselo al corredor y pregúntale si lo hace. 2) Solo cuando responda que sí, llámala de nuevo con confirmado: true (se ejecuta lo que se mostró).';
 
 /** el comprobante que mandó el corredor, a la espera de que conteste lo que falta o confirme (se recuerda 30 min; el «sí» llega en otro mensaje) */
 interface AdjuntoPend {
@@ -72,7 +109,12 @@ export class HerramientasNegocios implements ProveedorHerramientas {
   }
 
   // ================================================================================================ ayudas
-  private tok = (c: CtxHerr): UsuarioToken => ({ sub: c.usuarioId, corredoraId: c.corredoraId, rol: c.admin ? 'ADMIN' : 'CORREDOR', sid: '' });
+  private tok = (c: CtxHerr): UsuarioToken => ({
+    sub: c.usuarioId,
+    corredoraId: c.corredoraId,
+    rol: c.admin ? 'ADMIN' : 'CORREDOR',
+    sid: '',
+  });
   private async evaluacion(): Promise<EvaluacionService> {
     const { EvaluacionService: clase } = await import('../evaluacion.js');
     return this.modulos.get(clase, { strict: false });
@@ -85,7 +127,8 @@ export class HerramientasNegocios implements ProveedorHerramientas {
     } catch (e) {
       if (e instanceof HttpException) {
         const r = e.getResponse() as string | { message?: string | string[]; code?: string };
-        if (typeof r !== 'string' && r?.code === 'VERSION') return { error: 'Otra persona cambió el negocio al mismo tiempo: vuelve a intentarlo.' };
+        if (typeof r !== 'string' && r?.code === 'VERSION')
+          return { error: 'Otra persona cambió el negocio al mismo tiempo: vuelve a intentarlo.' };
         const m = typeof r === 'string' ? r : Array.isArray(r.message) ? r.message.join('; ') : r.message;
         return { error: m || e.message };
       }
@@ -102,23 +145,56 @@ export class HerramientasNegocios implements ProveedorHerramientas {
   /** una línea con el negocio, para las respuestas cortas */
   private resumen(n: Doc, extra: Record<string, unknown> = {}) {
     const v = vista(n, hoy());
-    return { codigo: n.codigo ?? n.id, tipo: n.tipo, estado: n.estado, etapa: v.etapaInfo?.t ?? n.etapa, falta: v.siguiente, proximaAccion: n.proximaAccion ?? null, ...extra };
+    return {
+      codigo: n.codigo ?? n.id,
+      tipo: n.tipo,
+      estado: n.estado,
+      etapa: v.etapaInfo?.t ?? n.etapa,
+      falta: v.siguiente,
+      proximaAccion: n.proximaAccion ?? null,
+      ...extra,
+    };
   }
   private respuesta(r: Resultado, mensaje: string, extra: Record<string, unknown> = {}) {
-    return { ok: true, mensaje, negocio: this.resumen(r.negocio), ...(r.avisos.length ? { avisos: r.avisos } : {}), ...extra };
+    return {
+      ok: true,
+      mensaje,
+      negocio: this.resumen(r.negocio),
+      ...(r.avisos.length ? { avisos: r.avisos } : {}),
+      ...extra,
+    };
   }
 
   /** los negocios abiertos del corredor (o todos, el administrador) con su código: para preguntarle a cuál se refiere */
   private async opciones(c: CtxHerr, filtro = '') {
-    const l = await this.db.negocio.findMany({ where: { corredoraId: c.corredoraId, eliminadoEn: null, estado: 'abierto', ...this.ayudas.mio(c) }, orderBy: { actualizadoEn: 'desc' }, take: 60 });
-    const props = await this.db.propiedad.findMany({ where: { id: { in: l.map((n) => n.propiedadId).filter((x): x is string => !!x) } }, select: { id: true, codigo: true, titulo: true } });
-    const pers = await this.db.persona.findMany({ where: { id: { in: l.map((n) => n.clienteId).filter((x): x is string => !!x) } }, select: { id: true, nombre: true } });
-    const q = norm(filtro).split(/\s+/).filter((t) => t.length > 1);
+    const l = await this.db.negocio.findMany({
+      where: { corredoraId: c.corredoraId, eliminadoEn: null, estado: 'abierto', ...this.ayudas.mio(c) },
+      orderBy: { actualizadoEn: 'desc' },
+      take: 60,
+    });
+    const props = await this.db.propiedad.findMany({
+      where: { id: { in: l.map((n) => n.propiedadId).filter((x): x is string => !!x) } },
+      select: { id: true, codigo: true, titulo: true },
+    });
+    const pers = await this.db.persona.findMany({
+      where: { id: { in: l.map((n) => n.clienteId).filter((x): x is string => !!x) } },
+      select: { id: true, nombre: true },
+    });
+    const q = norm(filtro)
+      .split(/\s+/)
+      .filter((t) => t.length > 1);
     const todas = l.map((n) => {
       const p = props.find((x) => x.id === n.propiedadId);
       const cli = pers.find((x) => x.id === n.clienteId);
       const codigo = (n.datos as { codigo?: string })?.codigo ?? n.id;
-      return { codigo, tipo: n.tipo, etapa: etapas(n.tipo).find((e) => e.id === n.etapa)?.t ?? n.etapa, propiedad: p ? `${p.codigo} ${p.titulo}` : null, cliente: cli?.nombre ?? null, _h: norm(`${codigo} ${p?.codigo ?? ''} ${p?.titulo ?? ''} ${cli?.nombre ?? ''} ${n.tipo}`) };
+      return {
+        codigo,
+        tipo: n.tipo,
+        etapa: etapas(n.tipo).find((e) => e.id === n.etapa)?.t ?? n.etapa,
+        propiedad: p ? `${p.codigo} ${p.titulo}` : null,
+        cliente: cli?.nombre ?? null,
+        _h: norm(`${codigo} ${p?.codigo ?? ''} ${p?.titulo ?? ''} ${cli?.nombre ?? ''} ${n.tipo}`),
+      };
     });
     const hit = q.length ? todas.filter((x) => q.every((t) => x._h.includes(t))) : [];
     return (hit.length ? hit : todas).slice(0, 12).map(({ _h, ...x }) => x);
@@ -139,8 +215,15 @@ export class HerramientasNegocios implements ProveedorHerramientas {
     if (a.confirmado === true) {
       const pend = this.preparadas.get(c.usuarioId);
       if (!pend || pend.accion !== accion || Date.now() - pend.en > VIGENCIA_MS)
-        return { error: 'Primero hay que armar el resumen y mostrárselo al corredor (llama la herramienta sin confirmado). No hay nada preparado o venció (15 minutos).' };
-      if (!asiente(c.texto)) return { error: 'El corredor todavía no confirmó: pregúntale si lo hago y espera su sí. Si pidió un cambio, arma el resumen de nuevo con el cambio.' };
+        return {
+          error:
+            'Primero hay que armar el resumen y mostrárselo al corredor (llama la herramienta sin confirmado). No hay nada preparado o venció (15 minutos).',
+        };
+      if (!asiente(c.texto))
+        return {
+          error:
+            'El corredor todavía no confirmó: pregúntale si lo hago y espera su sí. Si pidió un cambio, arma el resumen de nuevo con el cambio.',
+        };
       args = pend.args;
       this.preparadas.delete(c.usuarioId);
       return ejecutar(args);
@@ -153,13 +236,19 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       ejecutado: false,
       necesitaConfirmacion: true,
       ...p.resumen,
-      indicacion: 'NO se ha hecho nada todavía. Muéstrale este resumen al corredor y pregúntale si lo hago. Cuando conteste que sí, llama la herramienta de nuevo con confirmado: true (sin cambiar nada); si pide un cambio, arma el resumen otra vez.',
+      indicacion:
+        'NO se ha hecho nada todavía. Muéstrale este resumen al corredor y pregúntale si lo hago. Cuando conteste que sí, llama la herramienta de nuevo con confirmado: true (sin cambiar nada); si pide un cambio, arma el resumen otra vez.',
     };
   }
 
   // ================================================================================================ las herramientas
   private definir(): Herramienta[] {
-    const h = (name: string, description: string, input_schema: Herramienta['input_schema'], ejecutar: (c: CtxHerr, a: A) => Promise<unknown>): Herramienta => ({
+    const h = (
+      name: string,
+      description: string,
+      input_schema: Herramienta['input_schema'],
+      ejecutar: (c: CtxHerr, a: A) => Promise<unknown>,
+    ): Herramienta => ({
       name,
       description,
       input_schema,
@@ -174,7 +263,10 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           {
             tipo: { type: 'string', enum: ['venta', 'arriendo'] },
             propiedad: { type: 'string', description: 'Código de la propiedad (PF-1001)' },
-            cliente: { type: 'string', description: 'RUT, nombre, correo o id del comprador/arrendatario (debe existir en el CRM)' },
+            cliente: {
+              type: 'string',
+              description: 'RUT, nombre, correo o id del comprador/arrendatario (debe existir en el CRM)',
+            },
             precio: { type: 'number', description: 'Precio o renta acordada (por defecto, el de la ficha)' },
             moneda: { type: 'string', enum: ['UF', 'CLP', 'USD'] },
             comision: { type: 'number', description: 'Comisión (por defecto 2 en venta, 50 en arriendo)' },
@@ -198,12 +290,31 @@ export class HerramientasNegocios implements ProveedorHerramientas {
             tipo,
             propiedadId: p.id,
             clienteId: cli.v.id,
-            ...(precio != null ? { valor: { valor: precio, moneda: MONEDAS.includes(txt(a, 'moneda')) ? (txt(a, 'moneda') as 'UF') : undefined } } : {}),
-            ...(num(a, 'comision') != null ? { comision: { tipo: txt(a, 'comision_tipo') === 'monto' ? ('monto' as const) : ('%' as const), valor: num(a, 'comision')! } } : {}),
+            ...(precio != null
+              ? {
+                  valor: {
+                    valor: precio,
+                    moneda: MONEDAS.includes(txt(a, 'moneda')) ? (txt(a, 'moneda') as 'UF') : undefined,
+                  },
+                }
+              : {}),
+            ...(num(a, 'comision') != null
+              ? {
+                  comision: {
+                    tipo: txt(a, 'comision_tipo') === 'monto' ? ('monto' as const) : ('%' as const),
+                    valor: num(a, 'comision')!,
+                  },
+                }
+              : {}),
             ...(ETAPAS_IA.includes(txt(a, 'etapa')) ? { etapa: txt(a, 'etapa') } : {}),
-            ...(txt(a, 'proxima_accion') ? { proximaAccion: { texto: txt(a, 'proxima_accion'), fecha: esDia(fecha) ? fecha : null } } : {}),
+            ...(txt(a, 'proxima_accion')
+              ? { proximaAccion: { texto: txt(a, 'proxima_accion'), fecha: esDia(fecha) ? fecha : null } }
+              : {}),
           });
-          return this.respuesta(r, `Listo: creé el negocio ${r.negocio.codigo} de ${tipo} (${p.codigo} · ${cli.v.nombre}).`);
+          return this.respuesta(
+            r,
+            `Listo: creé el negocio ${r.negocio.codigo} de ${tipo} (${p.codigo} · ${cli.v.nombre}).`,
+          );
         },
       ),
       h(
@@ -223,11 +334,21 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       h(
         'mover_negocio',
         'Mueve un negocio a otra etapa (la propiedad cambia sola: reserva → reservada; entrega de una venta → vendida). Las etapas de una venta: interes, visita, reserva, promesa, escritura, inscripcion, entrega; de un arriendo: interes, visita, reserva, evaluacion, contrato, entrega. Un negocio cerrado no se mueve (reábrelo antes). No la uses para cerrar ni para marcar pasos.',
-        esquema({ negocio: NEGOCIO, etapa: { type: 'string', enum: ETAPAS_IA }, motivo: { type: 'string', description: 'Opcional, para el historial' } }, ['negocio', 'etapa']),
+        esquema(
+          {
+            negocio: NEGOCIO,
+            etapa: { type: 'string', enum: ETAPAS_IA },
+            motivo: { type: 'string', description: 'Opcional, para el historial' },
+          },
+          ['negocio', 'etapa'],
+        ),
         async (c, a) => {
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
-          const x = await this.acc.mover(this.tok(c), r.v.id, { etapa: txt(a, 'etapa'), motivo: txt(a, 'motivo') || undefined });
+          const x = await this.acc.mover(this.tok(c), r.v.id, {
+            etapa: txt(a, 'etapa'),
+            motivo: txt(a, 'motivo') || undefined,
+          });
           return this.respuesta(x, `Listo: ${x.negocio.codigo} está en «${this.resumen(x.negocio).etapa}».`);
         },
       ),
@@ -235,7 +356,12 @@ export class HerramientasNegocios implements ProveedorHerramientas {
         'marcar_tarea',
         'Marca o desmarca una tarea de una etapa del negocio (por defecto la etapa actual), por su texto o su número desde 1. Si no encuentras la tarea, te devuelve la lista de la etapa. Lo reversible: se ejecuta directo.',
         esquema(
-          { negocio: NEGOCIO, tarea: { type: 'string', description: 'Texto o número de la tarea (desde 1)' }, hecha: { type: 'boolean', description: 'true = hecha (por defecto); false = desmarcar' }, etapa: { type: 'string', enum: ETAPAS_IA, description: 'Otra etapa distinta de la actual (opcional)' } },
+          {
+            negocio: NEGOCIO,
+            tarea: { type: 'string', description: 'Texto o número de la tarea (desde 1)' },
+            hecha: { type: 'boolean', description: 'true = hecha (por defecto); false = desmarcar' },
+            etapa: { type: 'string', enum: ETAPAS_IA, description: 'Otra etapa distinta de la actual (opcional)' },
+          },
           ['negocio', 'tarea'],
         ),
         async (c, a) => {
@@ -245,10 +371,18 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           const ts = etapas(r.v.tipo).find((e) => e.id === etId)?.tareas;
           if (!ts) return { error: `La etapa «${etId}» no existe en un negocio de ${r.v.tipo}.` };
           const ref = txt(a, 'tarea');
-          let i = /^\d+$/.test(ref) ? Number(ref) - 1 : ts.findIndex((t) => norm(t).includes(norm(ref)) || norm(ref).includes(norm(t)));
-          if (!(i >= 0 && i < ts.length)) return { error: `La etapa «${etId}» tiene estas tareas: ${ts.map((t, k) => `${k + 1}. ${t}`).join(' | ')}.` };
+          const i = /^\d+$/.test(ref)
+            ? Number(ref) - 1
+            : ts.findIndex((t) => norm(t).includes(norm(ref)) || norm(ref).includes(norm(t)));
+          if (!(i >= 0 && i < ts.length))
+            return {
+              error: `La etapa «${etId}» tiene estas tareas: ${ts.map((t, k) => `${k + 1}. ${t}`).join(' | ')}.`,
+            };
           const x = await this.acc.tarea(this.tok(c), r.v.id, { etapa: etId, indice: i, hecha: a.hecha !== false });
-          return this.respuesta(x, `Listo: «${ts[i]}» ${a.hecha === false ? 'quedó pendiente' : 'quedó hecha'} en ${x.negocio.codigo}.`);
+          return this.respuesta(
+            x,
+            `Listo: «${ts[i]}» ${a.hecha === false ? 'quedó pendiente' : 'quedó hecha'} en ${x.negocio.codigo}.`,
+          );
         },
       ),
       h(
@@ -270,26 +404,55 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           if (!r.ok) return { error: r.error };
           const lista = PASOS_POR_TIPO[r.v.tipo as 'venta'] ?? [];
           const ref = norm(txt(a, 'paso'));
-          const def = lista.find((d) => d.id === ref || d.id === txt(a, 'paso')) ?? lista.find((d) => norm(d.t) === ref) ?? lista.find((d) => norm(d.t).includes(ref) && ref.length > 3);
-          if (!def) return { error: `No conozco ese paso. Los de un negocio de ${r.v.tipo} son: ${lista.map((d) => `${d.id} (${d.t})`).join(' | ')}.` };
-          const estado = ({ logrado: 'ok', no_logrado: 'fail', pendiente: 'pend', automatico: 'auto' } as Record<string, 'ok' | 'fail' | 'pend' | 'auto'>)[txt(a, 'estado')];
+          const def =
+            lista.find((d) => d.id === ref || d.id === txt(a, 'paso')) ??
+            lista.find((d) => norm(d.t) === ref) ??
+            lista.find((d) => norm(d.t).includes(ref) && ref.length > 3);
+          if (!def)
+            return {
+              error: `No conozco ese paso. Los de un negocio de ${r.v.tipo} son: ${lista.map((d) => `${d.id} (${d.t})`).join(' | ')}.`,
+            };
+          const estado = (
+            { logrado: 'ok', no_logrado: 'fail', pendiente: 'pend', automatico: 'auto' } as Record<
+              string,
+              'ok' | 'fail' | 'pend' | 'auto'
+            >
+          )[txt(a, 'estado')];
           if (!estado) return { error: 'El estado es logrado, no_logrado, pendiente o automatico.' };
           const plazo = txt(a, 'plazo');
-          const x = await this.acc.paso(this.tok(c), r.v.id, { paso: def.id, estado, detalle: txt(a, 'detalle'), quien: txt(a, 'esperando_a'), vence: esDia(plazo) ? plazo : null });
+          const x = await this.acc.paso(this.tok(c), r.v.id, {
+            paso: def.id,
+            estado,
+            detalle: txt(a, 'detalle'),
+            quien: txt(a, 'esperando_a'),
+            vence: esDia(plazo) ? plazo : null,
+          });
           return this.respuesta(x, `Listo: «${def.t}» en ${x.negocio.codigo}: ${txt(a, 'estado').replace('_', ' ')}.`);
         },
       ),
       h(
         'proxima_accion',
         'Define la próxima acción de un negocio con su fecha (por ejemplo «llamar al propietario», 2026-11-25). Texto vacío la quita. Si pasa la fecha, el negocio sale como vencido.',
-        esquema({ negocio: NEGOCIO, texto: { type: 'string', description: 'Qué hay que hacer (vacío = quitarla)' }, fecha: { type: 'string', description: 'AAAA-MM-DD' } }, ['negocio', 'texto']),
+        esquema(
+          {
+            negocio: NEGOCIO,
+            texto: { type: 'string', description: 'Qué hay que hacer (vacío = quitarla)' },
+            fecha: { type: 'string', description: 'AAAA-MM-DD' },
+          },
+          ['negocio', 'texto'],
+        ),
         async (c, a) => {
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
           const f = txt(a, 'fecha');
           if (f && !esDia(f)) return { error: 'La fecha va como AAAA-MM-DD.' };
           const x = await this.acc.proximaAccion(this.tok(c), r.v.id, { texto: txt(a, 'texto'), fecha: f || null });
-          return this.respuesta(x, txt(a, 'texto') ? `Listo: próxima acción de ${x.negocio.codigo}: ${txt(a, 'texto')}${f ? ' (' + fdmy(f) + ')' : ''}.` : `Listo: quité la próxima acción de ${x.negocio.codigo}.`);
+          return this.respuesta(
+            x,
+            txt(a, 'texto')
+              ? `Listo: próxima acción de ${x.negocio.codigo}: ${txt(a, 'texto')}${f ? ' (' + fdmy(f) + ')' : ''}.`
+              : `Listo: quité la próxima acción de ${x.negocio.codigo}.`,
+          );
         },
       ),
       h(
@@ -300,7 +463,10 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
           await this.acc.nota(this.tok(c), r.v.id, txt(a, 'texto'));
-          return { ok: true, mensaje: `Listo: anoté la nota en ${(r.v.datos as { codigo?: string })?.codigo ?? r.v.id}.` };
+          return {
+            ok: true,
+            mensaje: `Listo: anoté la nota en ${(r.v.datos as { codigo?: string })?.codigo ?? r.v.id}.`,
+          };
         },
       ),
       h(
@@ -326,24 +492,56 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           if (!r.ok) return { error: r.error };
           const n = negocioApp(r.v) as Doc;
           const o: Record<string, unknown> = {};
-          if (num(a, 'precio') != null) o.valor = { valor: num(a, 'precio'), moneda: MONEDAS.includes(txt(a, 'moneda')) ? txt(a, 'moneda') : (n.valor?.moneda ?? 'UF') };
-          else if (MONEDAS.includes(txt(a, 'moneda')) && n.valor) o.valor = { valor: n.valor.valor, moneda: txt(a, 'moneda') };
-          if (num(a, 'comision') != null) o.comision = { tipo: txt(a, 'comision_tipo') === 'monto' ? 'monto' : (txt(a, 'comision_tipo') === '%' ? '%' : (n.comision?.tipo ?? '%')), valor: num(a, 'comision') };
+          if (num(a, 'precio') != null)
+            o.valor = {
+              valor: num(a, 'precio'),
+              moneda: MONEDAS.includes(txt(a, 'moneda')) ? txt(a, 'moneda') : (n.valor?.moneda ?? 'UF'),
+            };
+          else if (MONEDAS.includes(txt(a, 'moneda')) && n.valor)
+            o.valor = { valor: n.valor.valor, moneda: txt(a, 'moneda') };
+          if (num(a, 'comision') != null)
+            o.comision = {
+              tipo:
+                txt(a, 'comision_tipo') === 'monto'
+                  ? 'monto'
+                  : txt(a, 'comision_tipo') === '%'
+                    ? '%'
+                    : (n.comision?.tipo ?? '%'),
+              valor: num(a, 'comision'),
+            };
           if (esDia(txt(a, 'cierre_estimado'))) o.cierreEstimado = txt(a, 'cierre_estimado');
           const of: Record<string, unknown> = {};
-          for (const [k, v] of [['garantia', 'garantia'], ['plazo', 'plazo'], ['condiciones', 'condiciones']] as const) of[k] = a[v] !== undefined ? txt(a, v) : (n.oferta?.[k] ?? '');
+          for (const [k, v] of [
+            ['garantia', 'garantia'],
+            ['plazo', 'plazo'],
+            ['condiciones', 'condiciones'],
+          ] as const)
+            of[k] = a[v] !== undefined ? txt(a, v) : (n.oferta?.[k] ?? '');
           of.vigencia = a.vigencia_dias !== undefined ? String(a.vigencia_dias) : (n.oferta?.vigencia ?? '');
           if (['garantia', 'plazo', 'condiciones', 'vigencia_dias'].some((k) => a[k] !== undefined)) o.oferta = of;
-          if (!Object.keys(o).length) return { error: 'Dime qué cambiar: precio, comisión, cierre estimado o condiciones de la oferta.' };
-          const x = await this.acc.condiciones(this.tok(c), r.v.id, o as never);
-          return this.respuesta(x, `Listo: actualicé las condiciones de ${x.negocio.codigo}.`, { valor: x.negocio.valor ?? null, comision: x.negocio.comision ?? null, comisionEstimada: comisionMonto(x.negocio) });
+          if (!Object.keys(o).length)
+            return { error: 'Dime qué cambiar: precio, comisión, cierre estimado o condiciones de la oferta.' };
+          const x = await this.acc.condiciones(this.tok(c), r.v.id, o);
+          return this.respuesta(x, `Listo: actualicé las condiciones de ${x.negocio.codigo}.`, {
+            valor: x.negocio.valor ?? null,
+            comision: x.negocio.comision ?? null,
+            comisionEstimada: comisionMonto(x.negocio),
+          });
         },
       ),
       // ------------------------------------------------------------------ cerrar y reabrir
       h(
         'cerrar_negocio',
         `Cierra un negocio como ganado o perdido (si se perdió, pide el motivo). Cambia el estado de la propiedad (vendida/arrendada, o vuelve a disponible). ${SUMA_DOS_PASOS}`,
-        esquema({ negocio: NEGOCIO, resultado: { type: 'string', enum: ['ganado', 'perdido'] }, motivo: { type: 'string', description: 'Por qué se perdió (obligatorio si perdido)' }, confirmado: CONFIRMADO }, ['negocio', 'resultado']),
+        esquema(
+          {
+            negocio: NEGOCIO,
+            resultado: { type: 'string', enum: ['ganado', 'perdido'] },
+            motivo: { type: 'string', description: 'Por qué se perdió (obligatorio si perdido)' },
+            confirmado: CONFIRMADO,
+          },
+          ['negocio', 'resultado'],
+        ),
         (c, a) =>
           this.dosPasos(
             c,
@@ -353,18 +551,37 @@ export class HerramientasNegocios implements ProveedorHerramientas {
               const r = await this.buscar(c, a);
               if (!r.ok) return { error: r.error };
               const resultado = txt(a, 'resultado');
-              if (resultado !== 'ganado' && resultado !== 'perdido') return { error: 'El resultado es ganado o perdido.' };
-              if (r.v.estado !== 'abierto') return { error: `El negocio ya está cerrado (${r.v.estado}). Si hay que cambiarlo, reábrelo primero.` };
-              if (resultado === 'perdido' && !txt(a, 'motivo')) return { error: 'Pregúntale al corredor por qué se perdió el negocio.' };
+              if (resultado !== 'ganado' && resultado !== 'perdido')
+                return { error: 'El resultado es ganado o perdido.' };
+              if (r.v.estado !== 'abierto')
+                return { error: `El negocio ya está cerrado (${r.v.estado}). Si hay que cambiarlo, reábrelo primero.` };
+              if (resultado === 'perdido' && !txt(a, 'motivo'))
+                return { error: 'Pregúntale al corredor por qué se perdió el negocio.' };
               const n = negocioApp(r.v) as Doc;
               return {
                 args: { negocioId: r.v.id, resultado, motivo: txt(a, 'motivo') },
-                resumen: { accion: resultado === 'ganado' ? 'Cerrar el negocio con éxito' : 'Marcar el negocio como perdido', negocio: this.resumen(n), ...(resultado === 'perdido' ? { motivo: txt(a, 'motivo') } : {}), efecto: resultado === 'ganado' ? `La propiedad queda ${n.tipo === 'venta' ? 'vendida' : 'arrendada'}.` : 'Si la propiedad estaba reservada por este negocio, vuelve a quedar disponible.' },
+                resumen: {
+                  accion: resultado === 'ganado' ? 'Cerrar el negocio con éxito' : 'Marcar el negocio como perdido',
+                  negocio: this.resumen(n),
+                  ...(resultado === 'perdido' ? { motivo: txt(a, 'motivo') } : {}),
+                  efecto:
+                    resultado === 'ganado'
+                      ? `La propiedad queda ${n.tipo === 'venta' ? 'vendida' : 'arrendada'}.`
+                      : 'Si la propiedad estaba reservada por este negocio, vuelve a quedar disponible.',
+                },
               };
             },
             async (args) => {
-              const x = await this.acc.cerrar(this.tok(c), String(args.negocioId), { resultado: args.resultado as 'ganado', motivo: String(args.motivo || '') || undefined });
-              return this.respuesta(x, x.negocio.estado === 'ganado' ? `Listo: cerré ${x.negocio.codigo} como ganado.` : `Listo: marqué ${x.negocio.codigo} como perdido.`);
+              const x = await this.acc.cerrar(this.tok(c), String(args.negocioId), {
+                resultado: args.resultado as 'ganado',
+                motivo: String(args.motivo || '') || undefined,
+              });
+              return this.respuesta(
+                x,
+                x.negocio.estado === 'ganado'
+                  ? `Listo: cerré ${x.negocio.codigo} como ganado.`
+                  : `Listo: marqué ${x.negocio.codigo} como perdido.`,
+              );
             },
           ),
       ),
@@ -383,14 +600,27 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       h(
         'vincular_firma',
         'Liga la operación de firma de Portalfirma (su número) a la etapa del negocio, para que se siga su firma y el negocio avance al firmarse. Por defecto la etapa actual; para otros documentos indica la etapa: en un arriendo «oferta» (carta oferta), «reserva», «contrato» o «entrega_acta»; en una venta «reserva», «promesa», «escritura» o «entrega».',
-        esquema({ negocio: NEGOCIO, operacion: { type: 'number', description: 'Número de operación de Portalfirma' }, etapa: { type: 'string', description: 'Etapa o documento (opcional; por defecto la etapa actual)' } }, ['negocio', 'operacion']),
+        esquema(
+          {
+            negocio: NEGOCIO,
+            operacion: { type: 'number', description: 'Número de operación de Portalfirma' },
+            etapa: { type: 'string', description: 'Etapa o documento (opcional; por defecto la etapa actual)' },
+          },
+          ['negocio', 'operacion'],
+        ),
         async (c, a) => {
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
           const op = num(a, 'operacion');
           if (!op) return { error: 'Falta el número de operación.' };
-          const x = await this.acc.vincularFirma(this.tok(c), r.v.id, { operacion: op, etapa: txt(a, 'etapa') || undefined });
-          return this.respuesta(x, `Listo: la operación ${op} quedó ligada a ${x.negocio.codigo}. Su firma se revisa cada pocos minutos.`);
+          const x = await this.acc.vincularFirma(this.tok(c), r.v.id, {
+            operacion: op,
+            etapa: txt(a, 'etapa') || undefined,
+          });
+          return this.respuesta(
+            x,
+            `Listo: la operación ${op} quedó ligada a ${x.negocio.codigo}. Su firma se revisa cada pocos minutos.`,
+          );
         },
       ),
       // ------------------------------------------------------------------ pagos y comprobantes
@@ -400,7 +630,11 @@ export class HerramientasNegocios implements ProveedorHerramientas {
         esquema(
           {
             negocio: NEGOCIO,
-            tipo_pago: { type: 'string', enum: ['reserva', 'garantia', 'primer_mes', 'comision', 'factura_comision', 'otro'], description: 'A qué corresponde (en una venta, «otro»)' },
+            tipo_pago: {
+              type: 'string',
+              enum: ['reserva', 'garantia', 'primer_mes', 'comision', 'factura_comision', 'otro'],
+              description: 'A qué corresponde (en una venta, «otro»)',
+            },
             monto: { type: 'number', description: 'Monto, sin puntos' },
             moneda: { type: 'string', enum: ['CLP', 'UF', 'USD'] },
             fecha: { type: 'string', description: 'Fecha del pago (o de emisión de la factura), AAAA-MM-DD' },
@@ -422,26 +656,90 @@ export class HerramientasNegocios implements ProveedorHerramientas {
               if (!r.ok) return { error: r.error };
               const n = negocioApp(r.v) as Doc;
               const tipo = n.tipo === 'venta' ? 'otro' : txt(a, 'tipo_pago');
-              const datos = { tipo_pago: tipo, monto: num(a, 'monto'), moneda: txt(a, 'moneda').toUpperCase(), fecha: txt(a, 'fecha'), medio: tipo === 'factura_comision' ? 'otro' : txt(a, 'medio') };
-              const faltan = faltantesPago(n.tipo, { ...datos, tipo_pago: tipo === 'factura_comision' ? 'otro' : tipo }).filter((f) => !(tipo === 'factura_comision' && f === 'medio'));
-              if (tipo === 'factura_comision' && n.tipo !== 'arriendo') return { error: 'La factura de la comisión es de los negocios de arriendo.' };
+              const datos = {
+                tipo_pago: tipo,
+                monto: num(a, 'monto'),
+                moneda: txt(a, 'moneda').toUpperCase(),
+                fecha: txt(a, 'fecha'),
+                medio: tipo === 'factura_comision' ? 'otro' : txt(a, 'medio'),
+              };
+              const faltan = faltantesPago(n.tipo, {
+                ...datos,
+                tipo_pago: tipo === 'factura_comision' ? 'otro' : tipo,
+              }).filter((f) => !(tipo === 'factura_comision' && f === 'medio'));
+              if (tipo === 'factura_comision' && n.tipo !== 'arriendo')
+                return { error: 'La factura de la comisión es de los negocios de arriendo.' };
               if (faltan.length) return { error: `Pregúntale al corredor SOLO esto: ${faltan.join(', ')}.` };
-              if (n.estado !== 'abierto' && tipo !== 'factura_comision' && tipo !== 'otro') return { error: `El negocio está ${n.estado}: reábrelo para registrar este pago.` };
-              const ya = n.tipo === 'arriendo' ? ({ reserva: n.ciclo?.pagos?.reserva, garantia: n.ciclo?.pagos?.garantia, primer_mes: n.ciclo?.pagos?.primerMes, comision: n.ciclo?.comision?.pago, factura_comision: n.ciclo?.comision?.factura } as Record<string, unknown>)[tipo] : null;
-              const aviso = ({ reserva: 'Al registrar la reserva, el negocio pasa a «Reserva» y la propiedad queda reservada.', comision: 'Al registrar el pago de la comisión, el negocio se cierra como ganado y parte el postarriendo.' } as Record<string, string>)[tipo];
+              if (n.estado !== 'abierto' && tipo !== 'factura_comision' && tipo !== 'otro')
+                return { error: `El negocio está ${n.estado}: reábrelo para registrar este pago.` };
+              const ya =
+                n.tipo === 'arriendo'
+                  ? (
+                      {
+                        reserva: n.ciclo?.pagos?.reserva,
+                        garantia: n.ciclo?.pagos?.garantia,
+                        primer_mes: n.ciclo?.pagos?.primerMes,
+                        comision: n.ciclo?.comision?.pago,
+                        factura_comision: n.ciclo?.comision?.factura,
+                      } as Record<string, unknown>
+                    )[tipo]
+                  : null;
+              const aviso = (
+                {
+                  reserva: 'Al registrar la reserva, el negocio pasa a «Reserva» y la propiedad queda reservada.',
+                  comision:
+                    'Al registrar el pago de la comisión, el negocio se cierra como ganado y parte el postarriendo.',
+                } as Record<string, string>
+              )[tipo];
               return {
-                args: { negocioId: r.v.id, ...datos, referencia: txt(a, 'referencia'), nota: txt(a, 'nota'), numero: txt(a, 'numero_factura') },
-                resumen: { accion: tipo === 'factura_comision' ? 'Registrar la factura de la comisión' : 'Registrar el pago', negocio: this.resumen(n), corresponde: tipo === 'factura_comision' ? 'Factura de la comisión' : TIPO_PAGO[tipo], monto: montoTxt(datos.monto, datos.moneda), fecha: fdmy(datos.fecha), ...(tipo === 'factura_comision' ? { factura: txt(a, 'numero_factura') || 's/n' } : { medio: MEDIO_PAGO[datos.medio] }), ...(ya ? { advertencia: 'Ya hay un registro de este tipo: se reemplaza.' } : {}), ...(aviso ? { efecto: aviso } : {}) },
+                args: {
+                  negocioId: r.v.id,
+                  ...datos,
+                  referencia: txt(a, 'referencia'),
+                  nota: txt(a, 'nota'),
+                  numero: txt(a, 'numero_factura'),
+                },
+                resumen: {
+                  accion: tipo === 'factura_comision' ? 'Registrar la factura de la comisión' : 'Registrar el pago',
+                  negocio: this.resumen(n),
+                  corresponde: tipo === 'factura_comision' ? 'Factura de la comisión' : TIPO_PAGO[tipo],
+                  monto: montoTxt(datos.monto, datos.moneda),
+                  fecha: fdmy(datos.fecha),
+                  ...(tipo === 'factura_comision'
+                    ? { factura: txt(a, 'numero_factura') || 's/n' }
+                    : { medio: MEDIO_PAGO[datos.medio] }),
+                  ...(ya ? { advertencia: 'Ya hay un registro de este tipo: se reemplaza.' } : {}),
+                  ...(aviso ? { efecto: aviso } : {}),
+                },
               };
             },
             async (args) => {
               const id = String(args.negocioId);
               if (args.tipo_pago === 'factura_comision') {
-                const x = await this.acc.factura(this.tok(c), id, { numero: String(args.numero || ''), fecha: String(args.fecha), monto: Number(args.monto), moneda: String(args.moneda) as 'CLP' });
-                return this.respuesta(x, `Listo: registré la factura de la comisión de ${x.negocio.codigo} (${montoTxt(args.monto, String(args.moneda))}).`);
+                const x = await this.acc.factura(this.tok(c), id, {
+                  numero: String(args.numero || ''),
+                  fecha: String(args.fecha),
+                  monto: Number(args.monto),
+                  moneda: String(args.moneda) as 'CLP',
+                });
+                return this.respuesta(
+                  x,
+                  `Listo: registré la factura de la comisión de ${x.negocio.codigo} (${montoTxt(args.monto, String(args.moneda))}).`,
+                );
               }
-              const x = await this.acc.pago(this.tok(c), id, { tipo: args.tipo_pago as 'reserva', monto: Number(args.monto), moneda: String(args.moneda) as 'CLP', fecha: String(args.fecha), medio: String(args.medio) as 'otro', nota: String(args.nota || ''), referencia: String(args.referencia || '') });
-              return this.respuesta(x, `Listo: registré el pago (${TIPO_PAGO[String(args.tipo_pago)]}, ${montoTxt(args.monto, String(args.moneda))}) en ${x.negocio.codigo}.`);
+              const x = await this.acc.pago(this.tok(c), id, {
+                tipo: args.tipo_pago as 'reserva',
+                monto: Number(args.monto),
+                moneda: String(args.moneda) as 'CLP',
+                fecha: String(args.fecha),
+                medio: String(args.medio) as 'otro',
+                nota: String(args.nota || ''),
+                referencia: String(args.referencia || ''),
+              });
+              return this.respuesta(
+                x,
+                `Listo: registré el pago (${TIPO_PAGO[String(args.tipo_pago)]}, ${montoTxt(args.monto, String(args.moneda))}) en ${x.negocio.codigo}.`,
+              );
             },
           ),
       ),
@@ -450,11 +748,22 @@ export class HerramientasNegocios implements ProveedorHerramientas {
         `Sube a un negocio el COMPROBANTE DE PAGO (PDF o foto) que el corredor acaba de mandar por WhatsApp y registra el pago con su monto, moneda, fecha y medio. El archivo ya está en este chat: NO pidas que lo reenvíe. REGLAS: (1) SIEMPRE pregunta a qué negocio va, aunque la propiedad tenga uno solo: muestra las opciones con su código NG-XXX (tipo, propiedad, cliente, etapa) y solo llama con el código cuando el corredor lo escribió o lo eligió; si ya escribió el código NG-XXX, no preguntes. (2) La herramienta lee el comprobante (monto, moneda, fecha, medio, referencia): lo que traiga NO se pregunta; pregunta SOLO lo que la herramienta diga que falta, todo junto en un mensaje. (3) Si el negocio es de arriendo, pregunta a qué corresponde: reserva, garantía, primer mes, comisión u otro (si el texto del corredor ya lo dice, no preguntes); en una venta es «otro». (4) Antes de registrar, muestra el resumen y pide su sí. ${SUMA_DOS_PASOS}`,
         esquema(
           {
-            negocio: { type: 'string', description: 'Código del negocio (NG-014). Déjalo vacío si el corredor aún no dijo a cuál va: la herramienta te devuelve las opciones para preguntar.' },
-            tipo_pago: { type: 'string', enum: ['reserva', 'garantia', 'primer_mes', 'comision', 'otro'], description: 'A qué corresponde (en una venta, «otro»)' },
+            negocio: {
+              type: 'string',
+              description:
+                'Código del negocio (NG-014). Déjalo vacío si el corredor aún no dijo a cuál va: la herramienta te devuelve las opciones para preguntar.',
+            },
+            tipo_pago: {
+              type: 'string',
+              enum: ['reserva', 'garantia', 'primer_mes', 'comision', 'otro'],
+              description: 'A qué corresponde (en una venta, «otro»)',
+            },
             monto: { type: 'number', description: 'Solo si el comprobante no lo trae o el corredor lo corrigió' },
             moneda: { type: 'string', enum: ['CLP', 'UF', 'USD'] },
-            fecha: { type: 'string', description: 'AAAA-MM-DD; solo si el comprobante no la trae o el corredor la corrigió' },
+            fecha: {
+              type: 'string',
+              description: 'AAAA-MM-DD; solo si el comprobante no la trae o el corredor la corrigió',
+            },
             medio: { type: 'string', enum: ['transferencia', 'deposito', 'efectivo', 'cheque', 'tarjeta', 'otro'] },
             referencia: { type: 'string' },
             nota: { type: 'string' },
@@ -471,7 +780,12 @@ export class HerramientasNegocios implements ProveedorHerramientas {
         esquema(
           {
             negocio: NEGOCIO,
-            accion: { type: 'string', enum: ['ver', 'acepta', 'contraoferta', 'rechaza', 'oferta'], description: 'acepta/rechaza: responde quien toque (propietario, o interesado si hubo contraoferta); oferta: nueva oferta del interesado' },
+            accion: {
+              type: 'string',
+              enum: ['ver', 'acepta', 'contraoferta', 'rechaza', 'oferta'],
+              description:
+                'acepta/rechaza: responde quien toque (propietario, o interesado si hubo contraoferta); oferta: nueva oferta del interesado',
+            },
             monto: { type: 'number', description: 'Para contraoferta u oferta' },
             moneda: { type: 'string', enum: ['UF', 'CLP', 'USD'] },
             garantia: { type: 'string' },
@@ -487,12 +801,23 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           const accion = txt(a, 'accion') || 'ver';
           if (accion === 'ver') {
             const v = await this.acc.ver(this.tok(c), r.v.id);
-            return { ok: true, negocio: (v.codigo ?? v.id), negociacion: v.negociacion };
+            return { ok: true, negocio: v.codigo ?? v.id, negociacion: v.negociacion };
           }
-          if (!['acepta', 'contraoferta', 'rechaza', 'oferta'].includes(accion)) return { error: 'La acción es ver, acepta, contraoferta, rechaza u oferta.' };
-          const x = await this.acc.aceptacion(this.tok(c), r.v.id, { accion: accion as 'acepta', monto: num(a, 'monto') ?? undefined, moneda: MONEDAS.includes(txt(a, 'moneda')) ? (txt(a, 'moneda') as 'UF') : undefined, garantia: txt(a, 'garantia'), plazo: txt(a, 'plazo'), condiciones: txt(a, 'condiciones'), nota: txt(a, 'nota') });
+          if (!['acepta', 'contraoferta', 'rechaza', 'oferta'].includes(accion))
+            return { error: 'La acción es ver, acepta, contraoferta, rechaza u oferta.' };
+          const x = await this.acc.aceptacion(this.tok(c), r.v.id, {
+            accion: accion as 'acepta',
+            monto: num(a, 'monto') ?? undefined,
+            moneda: MONEDAS.includes(txt(a, 'moneda')) ? (txt(a, 'moneda') as 'UF') : undefined,
+            garantia: txt(a, 'garantia'),
+            plazo: txt(a, 'plazo'),
+            condiciones: txt(a, 'condiciones'),
+            nota: txt(a, 'nota'),
+          });
           const ult = (x.negocio.aceptacion?.rondas || []).slice(-1)[0];
-          return this.respuesta(x, `Listo: registré «${ult?.tipo}» en la negociación de ${x.negocio.codigo}.`, { ultimaRonda: ult });
+          return this.respuesta(x, `Listo: registré «${ult?.tipo}» en la negociación de ${x.negocio.codigo}.`, {
+            ultimaRonda: ult,
+          });
         },
       ),
       h(
@@ -502,8 +827,15 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           {
             negocio: NEGOCIO,
             accion: { type: 'string', enum: ['ver', 'solicitar', 'decidir'] },
-            avales: { type: 'array', items: { type: 'string' }, description: 'solicitar: RUT, nombre o correo de cada aval (deben estar en el CRM con celular)' },
-            persona: { type: 'string', description: 'decidir: la persona (arrendatario o aval); sin ella, la decisión es de toda la evaluación' },
+            avales: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'solicitar: RUT, nombre o correo de cada aval (deben estar en el CRM con celular)',
+            },
+            persona: {
+              type: 'string',
+              description: 'decidir: la persona (arrendatario o aval); sin ella, la decisión es de toda la evaluación',
+            },
             decision: { type: 'string', enum: ['aprobada', 'rechazada', 'pendiente'] },
             nota: { type: 'string' },
             confirmado: CONFIRMADO,
@@ -520,7 +852,8 @@ export class HerramientasNegocios implements ProveedorHerramientas {
               async (a) => {
                 const r = await this.buscar(c, a);
                 if (!r.ok) return { error: r.error };
-                if (r.v.tipo !== 'arriendo') return { error: 'La evaluación de documentos es de los negocios de arriendo.' };
+                if (r.v.tipo !== 'arriendo')
+                  return { error: 'La evaluación de documentos es de los negocios de arriendo.' };
                 if (!r.v.clienteId) return { error: 'El negocio no tiene arrendatario.' };
                 const avales: { id: string; nombre: string }[] = [];
                 for (const ref of Array.isArray(a.avales) ? a.avales : []) {
@@ -528,40 +861,86 @@ export class HerramientasNegocios implements ProveedorHerramientas {
                   if (!p.ok) return { error: p.error };
                   avales.push({ id: p.v.id, nombre: p.v.nombre });
                 }
-                const cli = await this.db.persona.findUnique({ where: { id: r.v.clienteId }, select: { nombre: true, telefono: true } });
+                const cli = await this.db.persona.findUnique({
+                  where: { id: r.v.clienteId },
+                  select: { nombre: true, telefono: true },
+                });
                 return {
                   args: { negocioId: r.v.id, avales: avales.map((x) => x.id) },
-                  resumen: { accion: 'Pedir la documentación por WhatsApp', negocio: (r.v.datos as { codigo?: string })?.codigo ?? r.v.id, aQuien: [`${cli?.nombre} (arrendatario)`, ...avales.map((x) => `${x.nombre} (aval)`)], aviso: 'Les escribo por WhatsApp con una plantilla aprobada: es un mensaje a terceros.' },
+                  resumen: {
+                    accion: 'Pedir la documentación por WhatsApp',
+                    negocio: (r.v.datos as { codigo?: string })?.codigo ?? r.v.id,
+                    aQuien: [`${cli?.nombre} (arrendatario)`, ...avales.map((x) => `${x.nombre} (aval)`)],
+                    aviso: 'Les escribo por WhatsApp con una plantilla aprobada: es un mensaje a terceros.',
+                  },
                 };
               },
               async (args) => {
-                const ev = await (await this.evaluacion()).solicitar(this.tok(c), String(args.negocioId), (args.avales as string[]) ?? [], true);
-                return { ok: true, mensaje: 'Listo: les pedí la documentación por WhatsApp. Te aviso cuando la manden.', personas: ev.personas.map((p) => ({ nombre: p.nombre, rol: p.rol })) };
+                const ev = await (
+                  await this.evaluacion()
+                ).solicitar(this.tok(c), String(args.negocioId), (args.avales as string[]) ?? [], true);
+                return {
+                  ok: true,
+                  mensaje: 'Listo: les pedí la documentación por WhatsApp. Te aviso cuando la manden.',
+                  personas: ev.personas.map((p) => ({ nombre: p.nombre, rol: p.rol })),
+                };
               },
             );
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
           if (accion === 'decidir') {
             const dec = txt(a, 'decision');
-            if (!['aprobada', 'rechazada', 'pendiente'].includes(dec)) return { error: 'La decisión es aprobada, rechazada o pendiente.' };
+            if (!['aprobada', 'rechazada', 'pendiente'].includes(dec))
+              return { error: 'La decisión es aprobada, rechazada o pendiente.' };
             let personaId: string | undefined;
             if (txt(a, 'persona')) {
-              const ev = (await (await this.evaluacion()).ver(this.tok(c), r.v.id)) as { personas?: { personaId: string; nombre: string }[] };
+              const ev = (await (await this.evaluacion()).ver(this.tok(c), r.v.id)) as {
+                personas?: { personaId: string; nombre: string }[];
+              };
               const q = norm(txt(a, 'persona'));
-              const hit = (ev.personas || []).filter((p) => p.personaId === txt(a, 'persona') || norm(p.nombre).includes(q));
-              if (hit.length !== 1) return { error: `Indica la persona exacta: ${(ev.personas || []).map((p) => p.nombre).join(' | ') || 'no hay evaluación abierta'}.` };
+              const hit = (ev.personas || []).filter(
+                (p) => p.personaId === txt(a, 'persona') || norm(p.nombre).includes(q),
+              );
+              if (hit.length !== 1)
+                return {
+                  error: `Indica la persona exacta: ${(ev.personas || []).map((p) => p.nombre).join(' | ') || 'no hay evaluación abierta'}.`,
+                };
               personaId = hit[0].personaId;
             }
-            const ev = await (await this.evaluacion()).decidir(this.tok(c), r.v.id, { decision: dec as 'aprobada', nota: txt(a, 'nota'), ...(personaId ? { personaId } : {}) });
-            return { ok: true, mensaje: `Listo: decisión «${dec}» registrada.`, evaluacion: this.compactarEvaluacion(ev) };
+            const ev = await (
+              await this.evaluacion()
+            ).decidir(this.tok(c), r.v.id, {
+              decision: dec as 'aprobada',
+              nota: txt(a, 'nota'),
+              ...(personaId ? { personaId } : {}),
+            });
+            return {
+              ok: true,
+              mensaje: `Listo: decisión «${dec}» registrada.`,
+              evaluacion: this.compactarEvaluacion(ev),
+            };
           }
-          return { ok: true, negocio: (r.v.datos as { codigo?: string })?.codigo ?? r.v.id, evaluacion: (await this.resumenEvaluacion(c, r.v.id)) ?? { vacia: true, nota: 'Todavía no se pidió la documentación.' } };
+          return {
+            ok: true,
+            negocio: (r.v.datos as { codigo?: string })?.codigo ?? r.v.id,
+            evaluacion: (await this.resumenEvaluacion(c, r.v.id)) ?? {
+              vacia: true,
+              nota: 'Todavía no se pidió la documentación.',
+            },
+          };
         },
       ),
       h(
         'aprobar_contrato',
         'Revisión del texto del contrato de arriendo: registra que un firmante (o todos) aprobó la última versión del texto, o quita esa aprobación. Cuando todos aprueban, el paso «Revisión del contrato» queda logrado. Si no sabes quién, usa ver_negocio (campo contrato) y pregunta.',
-        esquema({ negocio: NEGOCIO, firmante: { type: 'string', description: 'Nombre del firmante que aprobó (o «todos»)' }, aprobado: { type: 'boolean', description: 'false = quitar la aprobación' } }, ['negocio', 'firmante']),
+        esquema(
+          {
+            negocio: NEGOCIO,
+            firmante: { type: 'string', description: 'Nombre del firmante que aprobó (o «todos»)' },
+            aprobado: { type: 'boolean', description: 'false = quitar la aprobación' },
+          },
+          ['negocio', 'firmante'],
+        ),
         async (c, a) => {
           const r = await this.buscar(c, a);
           if (!r.ok) return { error: r.error };
@@ -571,9 +950,16 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           const ref = norm(txt(a, 'firmante'));
           const todos = /^(todos|todas)$/.test(ref);
           const hit = fs.filter((q: { nombre: string }) => norm(q.nombre).includes(ref));
-          if (!todos && hit.length !== 1) return { error: `Indica el firmante: ${fs.map((q: { nombre: string }) => q.nombre).join(' | ')}.` };
-          const x = await this.acc.contratoAprobar(this.tok(c), r.v.id, { ...(todos ? { todos: true } : { personaId: hit[0].personaId }), aprobado: a.aprobado !== false });
-          return this.respuesta(x, `Listo: ${a.aprobado === false ? 'quité la aprobación de' : 'registré la aprobación de'} ${todos ? 'todos los firmantes' : hit[0].nombre}.`);
+          if (!todos && hit.length !== 1)
+            return { error: `Indica el firmante: ${fs.map((q: { nombre: string }) => q.nombre).join(' | ')}.` };
+          const x = await this.acc.contratoAprobar(this.tok(c), r.v.id, {
+            ...(todos ? { todos: true } : { personaId: hit[0].personaId }),
+            aprobado: a.aprobado !== false,
+          });
+          return this.respuesta(
+            x,
+            `Listo: ${a.aprobado === false ? 'quité la aprobación de' : 'registré la aprobación de'} ${todos ? 'todos los firmantes' : hit[0].nombre}.`,
+          );
         },
       ),
       h(
@@ -582,10 +968,16 @@ export class HerramientasNegocios implements ProveedorHerramientas {
         esquema(
           {
             negocio: NEGOCIO,
-            tipo: { type: 'string', enum: ['reajuste', 'renovacion', 'devolucion', 'quitar_renovacion', 'quitar_devolucion'] },
+            tipo: {
+              type: 'string',
+              enum: ['reajuste', 'renovacion', 'devolucion', 'quitar_renovacion', 'quitar_devolucion'],
+            },
             ipc: { type: 'number', description: 'reajuste: % de IPC aplicado' },
             renta_nueva: { type: 'number', description: 'reajuste: renta nueva (opcional)' },
-            desde: { type: 'string', description: 'reajuste: desde cuándo rige, AAAA-MM-DD (por defecto la fecha que toca)' },
+            desde: {
+              type: 'string',
+              description: 'reajuste: desde cuándo rige, AAAA-MM-DD (por defecto la fecha que toca)',
+            },
             decision: { type: 'string', enum: ['renovar', 'termino'], description: 'renovacion' },
             meses: { type: 'number', description: 'renovacion: por cuántos meses' },
             nota: { type: 'string' },
@@ -594,7 +986,10 @@ export class HerramientasNegocios implements ProveedorHerramientas {
             descuento: { type: 'number', description: 'devolucion: monto descontado de la garantía (0 si ninguno)' },
             motivo_descuento: { type: 'string' },
             fecha_devolucion: { type: 'string', description: 'devolucion: cuándo se devolvió la garantía, AAAA-MM-DD' },
-            adjuntar_archivo: { type: 'boolean', description: 'devolucion: usar el archivo que el corredor mandó como comprobante' },
+            adjuntar_archivo: {
+              type: 'boolean',
+              description: 'devolucion: usar el archivo que el corredor mandó como comprobante',
+            },
           },
           ['negocio', 'tipo'],
         ),
@@ -605,22 +1000,50 @@ export class HerramientasNegocios implements ProveedorHerramientas {
           let o: Parameters<NegocioAccionesService['postarriendo']>[2];
           if (tipo === 'reajuste') {
             if (num(a, 'ipc') == null) return { error: 'Pregúntale al corredor SOLO esto: el IPC aplicado (%).' };
-            o = { tipo, ipc: num(a, 'ipc')!, ...(num(a, 'renta_nueva') != null ? { rentaNueva: num(a, 'renta_nueva')! } : {}), ...(esDia(txt(a, 'desde')) ? { desde: txt(a, 'desde') } : {}) };
+            o = {
+              tipo,
+              ipc: num(a, 'ipc')!,
+              ...(num(a, 'renta_nueva') != null ? { rentaNueva: num(a, 'renta_nueva')! } : {}),
+              ...(esDia(txt(a, 'desde')) ? { desde: txt(a, 'desde') } : {}),
+            };
           } else if (tipo === 'renovacion') {
-            if (!['renovar', 'termino'].includes(txt(a, 'decision'))) return { error: 'Pregúntale si se renueva o termina el contrato (y, si renueva, por cuántos meses).' };
-            o = { tipo, decision: txt(a, 'decision') as 'renovar', ...(num(a, 'meses') != null ? { meses: num(a, 'meses')! } : {}), nota: txt(a, 'nota') };
+            if (!['renovar', 'termino'].includes(txt(a, 'decision')))
+              return { error: 'Pregúntale si se renueva o termina el contrato (y, si renueva, por cuántos meses).' };
+            o = {
+              tipo,
+              decision: txt(a, 'decision') as 'renovar',
+              ...(num(a, 'meses') != null ? { meses: num(a, 'meses')! } : {}),
+              nota: txt(a, 'nota'),
+            };
           } else if (tipo === 'devolucion') {
             const f1 = txt(a, 'fecha_recepcion') || hoy();
             const f2 = txt(a, 'fecha_devolucion') || hoy();
             if (!esDia(f1) || !esDia(f2)) return { error: 'Las fechas van como AAAA-MM-DD.' };
             const adj = a.adjuntar_archivo === true ? c.adjuntos[0] : null;
-            if (a.adjuntar_archivo === true && !adj) return { error: 'No recibí el archivo en este mensaje: que lo mande de nuevo.' };
-            const comprobante = adj ? await this.acc.subirComprobante(this.tok(c), r.v.id, { nombre: adj.nombre, mime: adj.mime, bytes: adj.bytes }) : null;
-            o = { tipo, fechaRecepcion: f1, fechaDevolucion: f2, conforme: a.conforme !== false, descuento: num(a, 'descuento') ?? 0, motivo: txt(a, 'motivo_descuento'), ...(comprobante ? { comprobante } : {}) };
+            if (a.adjuntar_archivo === true && !adj)
+              return { error: 'No recibí el archivo en este mensaje: que lo mande de nuevo.' };
+            const comprobante = adj
+              ? await this.acc.subirComprobante(this.tok(c), r.v.id, {
+                  nombre: adj.nombre,
+                  mime: adj.mime,
+                  bytes: adj.bytes,
+                })
+              : null;
+            o = {
+              tipo,
+              fechaRecepcion: f1,
+              fechaDevolucion: f2,
+              conforme: a.conforme !== false,
+              descuento: num(a, 'descuento') ?? 0,
+              motivo: txt(a, 'motivo_descuento'),
+              ...(comprobante ? { comprobante } : {}),
+            };
           } else if (tipo === 'quitar_renovacion' || tipo === 'quitar_devolucion') o = { tipo };
           else return { error: 'El tipo es reajuste, renovacion, devolucion, quitar_renovacion o quitar_devolucion.' };
           const x = await this.acc.postarriendo(this.tok(c), r.v.id, o);
-          return this.respuesta(x, `Listo: registré ${tipo.replace('_', ' ')} en ${x.negocio.codigo}.`, { postarriendo: x.negocio.ciclo?.postarriendo ?? null });
+          return this.respuesta(x, `Listo: registré ${tipo.replace('_', ' ')} en ${x.negocio.codigo}.`, {
+            postarriendo: x.negocio.ciclo?.postarriendo ?? null,
+          });
         },
       ),
     ];
@@ -632,8 +1055,19 @@ export class HerramientasNegocios implements ProveedorHerramientas {
     return {
       estado: ev.estado,
       decision: ev.decision ? ev.decision.estado : null,
-      puntaje: ev.analisis ? { porcentaje: ev.analisis.porcentaje, nivel: ev.analisis.nivel, resumen: ev.analisis.resumen } : null,
-      personas: (ev.personas || []).map((p: any) => ({ nombre: p.nombre, rol: p.rol, solicitada: fechaIso(new Date(p.solicitadaEn)), archivos: (p.archivos || []).length, completa: !!p.completa, faltan: p.faltan ?? [], decision: p.decision?.estado ?? null, puntaje: p.analisis?.porcentaje ?? null })),
+      puntaje: ev.analisis
+        ? { porcentaje: ev.analisis.porcentaje, nivel: ev.analisis.nivel, resumen: ev.analisis.resumen }
+        : null,
+      personas: (ev.personas || []).map((p: any) => ({
+        nombre: p.nombre,
+        rol: p.rol,
+        solicitada: fechaIso(new Date(p.solicitadaEn)),
+        archivos: (p.archivos || []).length,
+        completa: !!p.completa,
+        faltan: p.faltan ?? [],
+        decision: p.decision?.estado ?? null,
+        puntaje: p.analisis?.porcentaje ?? null,
+      })),
     };
   }
   private async resumenEvaluacion(c: CtxHerr, negocioId: string) {
@@ -649,29 +1083,59 @@ export class HerramientasNegocios implements ProveedorHerramientas {
     const nuevo = c.adjuntos[0];
     let pend = this.adjuntos.get(c.usuarioId);
     if (pend && Date.now() - pend.en > ADJUNTO_MS) pend = undefined;
-    if (nuevo && pend?.adj !== nuevo && !(pend && pend.adj.bytes.equals(nuevo.bytes))) pend = { adj: nuevo, lectura: null, en: Date.now() };
-    if (!pend) return { error: 'No tengo el comprobante: que el corredor lo mande de nuevo por WhatsApp (PDF o foto).' };
+    if (nuevo && pend?.adj !== nuevo && !(pend && pend.adj.bytes.equals(nuevo.bytes)))
+      pend = { adj: nuevo, lectura: null, en: Date.now() };
+    if (!pend)
+      return { error: 'No tengo el comprobante: que el corredor lo mande de nuevo por WhatsApp (PDF o foto).' };
     this.adjuntos.set(c.usuarioId, pend);
 
     // ---- paso 2: se registra lo que se armó (y solo ante un «sí» puro de este mensaje)
     if (confirma) {
       const prep = this.preparadas.get(c.usuarioId);
       if (!prep || prep.accion !== 'subir_comprobante' || Date.now() - prep.en > VIGENCIA_MS)
-        return { error: 'Primero hay que armar el resumen y mostrárselo al corredor (llama la herramienta sin confirmado). No hay nada preparado o venció (15 minutos).' };
-      if (!asiente(c.texto)) return { error: 'El corredor todavía no confirmó: pregúntale si lo registro y espera su sí. Si corrigió algo, arma el resumen de nuevo.' };
+        return {
+          error:
+            'Primero hay que armar el resumen y mostrárselo al corredor (llama la herramienta sin confirmado). No hay nada preparado o venció (15 minutos).',
+        };
+      if (!asiente(c.texto))
+        return {
+          error:
+            'El corredor todavía no confirmó: pregúntale si lo registro y espera su sí. Si corrigió algo, arma el resumen de nuevo.',
+        };
       this.preparadas.delete(c.usuarioId);
       const g = prep.args;
-      const meta = await this.acc.subirComprobante(tok, String(g.negocioId), { nombre: pend.adj.nombre, mime: pend.adj.mime, bytes: pend.adj.bytes });
-      const x = await this.acc.pago(tok, String(g.negocioId), { tipo: g.tipo_pago as 'reserva', monto: Number(g.monto), moneda: String(g.moneda) as 'CLP', fecha: String(g.fecha), medio: String(g.medio) as 'otro', nota: String(g.nota || ''), referencia: String(g.referencia || ''), comprobante: meta });
+      const meta = await this.acc.subirComprobante(tok, String(g.negocioId), {
+        nombre: pend.adj.nombre,
+        mime: pend.adj.mime,
+        bytes: pend.adj.bytes,
+      });
+      const x = await this.acc.pago(tok, String(g.negocioId), {
+        tipo: g.tipo_pago as 'reserva',
+        monto: Number(g.monto),
+        moneda: String(g.moneda) as 'CLP',
+        fecha: String(g.fecha),
+        medio: String(g.medio) as 'otro',
+        nota: String(g.nota || ''),
+        referencia: String(g.referencia || ''),
+        comprobante: meta,
+      });
       this.adjuntos.delete(c.usuarioId);
-      return this.respuesta(x, `Listo: subí el comprobante (${TIPO_PAGO[String(g.tipo_pago)]}, ${montoTxt(g.monto, String(g.moneda))}) al negocio ${x.negocio.codigo}.`);
+      return this.respuesta(
+        x,
+        `Listo: subí el comprobante (${TIPO_PAGO[String(g.tipo_pago)]}, ${montoTxt(g.monto, String(g.moneda))}) al negocio ${x.negocio.codigo}.`,
+      );
     }
 
     // ---- ¿a qué negocio va? Siempre se pregunta, salvo que el corredor haya dado el código NG-XXX
     const ref = txt(a, 'negocio');
     if (!this.ayudas.codigosNegocio(ref).length && !UUID.test(ref)) {
       const opciones = await this.opciones(c, ref);
-      return { preguntar: 'negocio', mensaje: 'Pregúntale al corredor a qué negocio va este comprobante (por su código NG-XXX). No elijas tú.', opciones, ...(opciones.length ? {} : { nota: 'No hay negocios abiertos: primero hay que crearlo.' }) };
+      return {
+        preguntar: 'negocio',
+        mensaje: 'Pregúntale al corredor a qué negocio va este comprobante (por su código NG-XXX). No elijas tú.',
+        opciones,
+        ...(opciones.length ? {} : { nota: 'No hay negocios abiertos: primero hay que crearlo.' }),
+      };
     }
     const r = await this.ayudas.negocio(c, ref, false);
     if (!r.ok) return { error: r.error };
@@ -682,11 +1146,30 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       try {
         pend.lectura = await this.leerComprobante.leer(tok, pend.adj.bytes.toString('base64'), pend.adj.mime);
       } catch (e) {
-        pend.lectura = { esComprobante: true, monto: null, moneda: null, fecha: null, medio: null, banco: '', referencia: '', emisor: '', destinatario: '', concepto: '', avisos: [`No pude leer el archivo (${(e as Error).message.slice(0, 120)}): hay que preguntar todos los datos.`] };
+        pend.lectura = {
+          esComprobante: true,
+          monto: null,
+          moneda: null,
+          fecha: null,
+          medio: null,
+          banco: '',
+          referencia: '',
+          emisor: '',
+          destinatario: '',
+          concepto: '',
+          avisos: [
+            `No pude leer el archivo (${(e as Error).message.slice(0, 120)}): hay que preguntar todos los datos.`,
+          ],
+        };
       }
     }
     const l = pend.lectura;
-    const dicho = { monto: num(a, 'monto'), moneda: txt(a, 'moneda').toUpperCase(), fecha: txt(a, 'fecha'), medio: txt(a, 'medio') };
+    const dicho = {
+      monto: num(a, 'monto'),
+      moneda: txt(a, 'moneda').toUpperCase(),
+      fecha: txt(a, 'fecha'),
+      medio: txt(a, 'medio'),
+    };
     const datos = {
       tipo_pago: n.tipo === 'venta' ? 'otro' : txt(a, 'tipo_pago'),
       monto: dicho.monto ?? l.monto,
@@ -694,13 +1177,51 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       fecha: esDia(dicho.fecha) ? dicho.fecha : l.fecha,
       medio: dicho.medio || l.medio,
     };
-    const leido = { monto: l.monto, moneda: l.moneda, fecha: l.fecha, medio: l.medio, banco: l.banco || null, referencia: l.referencia || null, concepto: l.concepto || null, destinatario: l.destinatario || null, avisos: l.avisos };
-    if (!l.esComprobante && dicho.monto == null) return { error: 'Ese archivo no parece un comprobante de pago. Pídele al corredor que lo revise o que mande el correcto.', leido };
+    const leido = {
+      monto: l.monto,
+      moneda: l.moneda,
+      fecha: l.fecha,
+      medio: l.medio,
+      banco: l.banco || null,
+      referencia: l.referencia || null,
+      concepto: l.concepto || null,
+      destinatario: l.destinatario || null,
+      avisos: l.avisos,
+    };
+    if (!l.esComprobante && dicho.monto == null)
+      return {
+        error:
+          'Ese archivo no parece un comprobante de pago. Pídele al corredor que lo revise o que mande el correcto.',
+        leido,
+      };
     const faltan = faltantesPago(n.tipo, datos);
-    if (faltan.length) return { preguntar: 'datos', faltan, mensaje: `Pregúntale al corredor SOLO esto (todo junto, en un mensaje): ${faltan.join(', ')}. Lo demás ya lo leí del comprobante: no lo preguntes.`, leido, negocio: this.resumen(n) };
-    if (n.estado !== 'abierto' && n.tipo === 'arriendo' && datos.tipo_pago !== 'otro') return { error: `El negocio está ${n.estado}: reábrelo para registrar este pago.` };
-    const ya = n.tipo === 'arriendo' ? ({ reserva: n.ciclo?.pagos?.reserva, garantia: n.ciclo?.pagos?.garantia, primer_mes: n.ciclo?.pagos?.primerMes, comision: n.ciclo?.comision?.pago } as Record<string, unknown>)[datos.tipo_pago] : null;
-    const aviso = ({ reserva: 'Al registrar la reserva, el negocio pasa a «Reserva» y la propiedad queda reservada.', comision: 'Al registrar el pago de la comisión, el negocio se cierra como ganado y parte el postarriendo.' } as Record<string, string>)[datos.tipo_pago];
+    if (faltan.length)
+      return {
+        preguntar: 'datos',
+        faltan,
+        mensaje: `Pregúntale al corredor SOLO esto (todo junto, en un mensaje): ${faltan.join(', ')}. Lo demás ya lo leí del comprobante: no lo preguntes.`,
+        leido,
+        negocio: this.resumen(n),
+      };
+    if (n.estado !== 'abierto' && n.tipo === 'arriendo' && datos.tipo_pago !== 'otro')
+      return { error: `El negocio está ${n.estado}: reábrelo para registrar este pago.` };
+    const ya =
+      n.tipo === 'arriendo'
+        ? (
+            {
+              reserva: n.ciclo?.pagos?.reserva,
+              garantia: n.ciclo?.pagos?.garantia,
+              primer_mes: n.ciclo?.pagos?.primerMes,
+              comision: n.ciclo?.comision?.pago,
+            } as Record<string, unknown>
+          )[datos.tipo_pago]
+        : null;
+    const aviso = (
+      {
+        reserva: 'Al registrar la reserva, el negocio pasa a «Reserva» y la propiedad queda reservada.',
+        comision: 'Al registrar el pago de la comisión, el negocio se cierra como ganado y parte el postarriendo.',
+      } as Record<string, string>
+    )[datos.tipo_pago];
     const referencia = txt(a, 'referencia') || l.referencia || '';
     const args: A = { negocioId: r.v.id, ...datos, referencia, nota: txt(a, 'nota') };
     this.preparadas.set(c.usuarioId, { accion: 'subir_comprobante', args, en: Date.now(), texto: c.texto });
@@ -711,14 +1232,15 @@ export class HerramientasNegocios implements ProveedorHerramientas {
       accion: 'Subir el comprobante y registrar el pago',
       negocio: this.resumen(n),
       corresponde: TIPO_PAGO[datos.tipo_pago],
-      monto: montoTxt(datos.monto, datos.moneda!),
+      monto: montoTxt(datos.monto, datos.moneda),
       fecha: fdmy(datos.fecha),
       medio: MEDIO_PAGO[datos.medio!] ?? datos.medio,
       ...(referencia ? { referencia } : {}),
       archivo: pend.adj.nombre,
       ...(ya ? { advertencia: 'Ya hay un pago de este tipo registrado: se reemplaza.' } : {}),
       ...(aviso ? { efecto: aviso } : {}),
-      indicacion: 'NO se ha subido ni registrado nada todavía. Muéstrale este resumen al corredor y pregúntale si lo registro. Cuando conteste que sí, llama subir_comprobante de nuevo con confirmado: true (sin cambiar nada); si corrige algo, llámala otra vez sin confirmado con el cambio.',
+      indicacion:
+        'NO se ha subido ni registrado nada todavía. Muéstrale este resumen al corredor y pregúntale si lo registro. Cuando conteste que sí, llama subir_comprobante de nuevo con confirmado: true (sin cambiar nada); si corrige algo, llámala otra vez sin confirmado con el cambio.',
     };
   }
 }

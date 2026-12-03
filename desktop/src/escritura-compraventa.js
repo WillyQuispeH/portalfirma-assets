@@ -19,14 +19,14 @@ function crear({ inmo, negocios }) {
       if (simulada()) { const n = negocios.ver(negocioId); return { ok: true, pdf: PDF_MINIMO, archivo: 'Borrador de escritura de compraventa (simulado).pdf', propiedad: n.prop?.codigo || '', comprador: n.cliente?.nombre || '', firmantes: [], faltan: [] }; }
       return revisar(await api('POST', '/escrituras-compraventa/vista-previa', { negocioId: String(negocioId) }, ESPERA));
     },
-    async enviar({ negocioId }) {
+    async enviar({ negocioId, pdf }) {
       if (simulada()) {
         const n = negocios.ver(negocioId); const op = 930000 + Math.floor(Math.random() * 9999);
         negocios.vincularFirma(negocioId, 'escritura', op);
         inmo.agregarFirma({ operacion: op, plantilla: 'Borrador de escritura de compraventa nº 1', origen: 'asset', fecha: new Date().toISOString(), estado: 'en_firma', firmantes: [{ nombre: n.cliente?.nombre, rut: n.cliente?.rut, rol: 'Comprador', personaId: n.cliente?.id }], negocioId }, [n.prop?.id], `Borrador de escritura enviado a firmar a ${n.cliente?.nombre} (operación ${op})`);
         return { ok: true, enviada: true, operacion: op, numero: 1, indicacion: 'Borrador simulado (pruebas).', simulada: true };
       }
-      const r = revisar(await api('POST', '/escrituras-compraventa/enviar', { negocioId: String(negocioId) }, ESPERA));
+      const r = revisar(await api('POST', '/escrituras-compraventa/enviar', { negocioId: String(negocioId), ...(pdf ? { pdf } : {}) }, ESPERA));
       try { await inmo.sincronizar(); } catch { /* se trae en la próxima sincronización */ }   // trae la firma y el negocio que creó el servidor
       return r;
     },

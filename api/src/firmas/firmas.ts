@@ -3,7 +3,8 @@
 // la corredora vea qué está en firma, quién falta y quién lo envió.
 //  · PUT /:id crea o reemplaza el documento entero, con `version` para no pisar cambios ajenos;
 //  · GET ?desde= trae lo que cambió en la corredora (lo borrado llega como { id, eliminado: true });
-//  · todos los usuarios ven todas las firmas, pero los firmantes que son dueños (propietario, arrendador, vendedor…
+//  · el corredor ve solo las firmas que él envió o las de sus negocios; el administrador, todas (pedido 2026-12-02).
+//    Lo que no puede ver llega como { id, eliminado: true }, así la app lo saca de su copia. Además, los firmantes que son dueños (propietario, arrendador, vendedor…
 //    de una propiedad que el usuario no captó) llegan reservados: sin nombre, RUT, correo ni celular. Si ese usuario
 //    manda la firma de vuelta, el servidor conserva los datos reales de esos firmantes.
 import {
@@ -27,7 +28,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ZodPipe } from '../comun/zod.pipe';
 import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { crearCursor, leerCursor } from '../comun/paginas';
-import { esUuid, idDoc, isoOpc, listarEsquema, restoDatos, type ListarAsignados } from '../comun/asignados';
+import { esUuid, veFirma, idDoc, isoOpc, listarEsquema, restoDatos, type ListarAsignados } from '../comun/asignados';
 
 const firmanteEsquema = z.looseObject({
   nombre: z.string().max(200).nullable().optional(),
@@ -159,22 +160,29 @@ export class FirmasService {
       orderBy: [{ actualizadoEn: 'asc' }, { id: 'asc' }],
       take: f.limite,
     });
+    const ve = await this.visibilidad(u);
     const vivas = await this.variasApp(
       u,
-      filas.filter((x) => !x.eliminadoEn),
+      filas.filter((x) => !x.eliminadoEn && ve(x)),
     );
     const porId = new Map(vivas.map((x) => [x.id, x]));
     const ult = filas[filas.length - 1];
     return {
-      items: filas.map((x) => (x.eliminadoEn ? { id: x.id, eliminado: true } : porId.get(x.id)!)),
+      items: filas.map((x) => (x.eliminadoEn || !ve(x) ? { id: x.id, eliminado: true } : porId.get(x.id)!)),
       siguiente: filas.length === f.limite && ult ? crearCursor(ult.actualizadoEn, ult.id) : null,
       servidorEn: new Date().toISOString(),
     };
   }
 
+  /** qué firmas ve el usuario (comun/asignados.ts › veFirma) */
+  visibilidad(u: UsuarioToken) {
+    return veFirma(this.db, u);
+  }
+
   private async buscar(u: UsuarioToken, id: string) {
     const f = await this.db.firma.findUnique({ where: { id } });
-    if (!f || f.corredoraId !== u.corredoraId || f.eliminadoEn) throw new NotFoundException('Esa firma ya no está.');
+    if (!f || f.corredoraId !== u.corredoraId || f.eliminadoEn || !(await this.visibilidad(u))(f))
+      throw new NotFoundException('Esa firma ya no está.');
     return f;
   }
 

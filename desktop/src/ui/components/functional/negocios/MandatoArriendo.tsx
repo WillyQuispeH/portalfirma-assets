@@ -29,6 +29,7 @@ import { formatearRut } from '../../../utils/rut';
 import { PdfCargando } from '../agenda/VisorPdf';
 import PdfConFirmas from '../agenda/PdfConFirmas';
 import { usePdfInicial, type IPdfInicial } from '../agenda/usePdfInicial';
+import { usePdfPropio } from '../agenda/usePdfPropio';
 
 export interface IMandatoDatos {
   propietarios: IPersonaDoc[];
@@ -46,7 +47,8 @@ export interface IMandatoArriendoProps {
   datos: IMandatoDatos;
   /** guarda los datos de la propiedad (los de las personas los guarda la ventana) y devuelve el PDF nuevo */
   alGuardar: (d: IMandatoDatos) => Promise<{ pdf: string }>;
-  alEnviar: () => Promise<void>;
+  /** con el PDF propio del corredor, si subió uno */
+  alEnviar: (pdf?: string) => Promise<void>;
 }
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -58,6 +60,7 @@ export function MandatoArriendo({ pdf: pdf0, pdfPromesa, errorInicial, archivo, 
   const { pdf, setPdf, cargando: cargandoPdf, errorCarga, firmantes: firmantesPdf } = usePdfInicial(pdf0, pdfPromesa);
   const [guardando, setGuardando] = useState(false); const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(errorInicial || '');
+  const propio = usePdfPropio(setError);   // «Subir mi PDF»: se envía el suyo en vez del que arma Asset
   const sucio = JSON.stringify(v) !== JSON.stringify(guardado);
   const cambiar = (k: keyof IMandatoDatos) => (e: { target: { value: string } }) => { setV((x) => ({ ...x, [k]: e.target.value })); setError(''); };
   const persona = (i: number) => (p: IPersonaDoc) => { setV((x) => ({ ...x, propietarios: x.propietarios.map((q, j) => (j === i ? p : q)) })); setError(''); };
@@ -79,7 +82,7 @@ export function MandatoArriendo({ pdf: pdf0, pdfPromesa, errorInicial, archivo, 
     } catch (e) { setError(mensaje(e)); }
     setGuardando(false);
   };
-  const enviar = async () => { setEnviando(true); setError(''); try { await alEnviar(); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
+  const enviar = async () => { setEnviando(true); setError(''); try { await alEnviar(propio.pdf); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
   const descargar = async () => { if (!pdf) return; try { if (await descargarPdf(pdf, archivo)) toast('PDF guardado.'); } catch (e) { setError(mensaje(e)); } };
 
   return <>
@@ -122,8 +125,8 @@ export function MandatoArriendo({ pdf: pdf0, pdfPromesa, errorInicial, archivo, 
           <ErrorVentana id="maErr" texto={error || errorCarga} />
         </div>
 
-        <Card titulo="Vista previa" subtitulo="Así queda el documento" relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
-          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{pdf ? <PdfConFirmas pdf={pdf} firmantes={firmantesPdf} plantilla="mandato-arriendo" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>Todavía no hay PDF: completa los datos marcados y guarda.</p>}</div>
+        <Card titulo="Vista previa" subtitulo={propio.nombre ? `Tu PDF: ${propio.nombre}` : 'Así queda el documento'} relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
+          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{propio.pdf || pdf ? <PdfConFirmas pdf={propio.pdf || pdf} firmantes={firmantesPdf} plantilla="mandato-arriendo" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>Todavía no hay PDF: completa los datos marcados y guarda.</p>}</div>
         </Card>
       </div>
       <p className={`${NOTA} tw:mt-3`}>Firmar en Asset es opcional: puedes descargar el PDF. Si lo envías, se cobra del saldo de Portalfirma y el propietario recibe el enlace en su correo{faltaFirma.length ? ` (falta el correo de ${faltaFirma.join(', ')})` : ''}.</p>
@@ -131,9 +134,9 @@ export function MandatoArriendo({ pdf: pdf0, pdfPromesa, errorInicial, archivo, 
     <VentanaPie>
       {sucio ? <span className="tw:mr-auto tw:text-xs tw:text-muted">Cambios sin guardar</span> : <span className="tw:mr-auto"><Badge tono="verde" icono="check" ajustar>Todo guardado</Badge></span>}
       <Boton id="maGuardar" variante="secundario" icono="save" cargando={guardando} disabled={(!sucio && !!pdf) || enviando} onClick={guardar}>Guardar y actualizar PDF</Boton>
-      <Boton id="mOk" icono="sign" disabled={cargandoPdf || sucio || !pdf || invalido || faltaFirma.length > 0 || guardando || enviando} cargando={enviando} onClick={enviar}
+      <Boton id="mOk" icono="sign" disabled={cargandoPdf || sucio || !(propio.pdf || pdf) || invalido || faltaFirma.length > 0 || guardando || enviando} cargando={enviando} onClick={enviar}
         title={sucio ? 'Guarda los cambios antes de enviar' : faltaFirma.length ? `Falta el correo de ${faltaFirma.join(', ')}` : undefined}>{enviando ? 'Enviando…' : 'Enviar a firmar'}</Boton>
-      <MenuMas id="maMas" opciones={[
+      <MenuMas id="maMas" opciones={[propio.opcion('maPropio', enviando),
         { id: 'maDescargar', texto: 'Descargar PDF', icono: 'download', disabled: !pdf || guardando, alTocar: descargar },
         { id: 'mCancel', texto: 'Cancelar', icono: 'x', disabled: enviando, alTocar: cerrarModal },
       ]} />

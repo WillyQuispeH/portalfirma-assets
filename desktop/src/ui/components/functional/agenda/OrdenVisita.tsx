@@ -27,6 +27,7 @@ import { correoValido, formatearRut, rutValido } from '../../../utils/rut';
 import { PdfCargando } from './VisorPdf';
 import PdfConFirmas from './PdfConFirmas';
 import { usePdfInicial, type IPdfInicial } from './usePdfInicial';
+import { usePdfPropio } from './usePdfPropio';
 
 export interface IOrdenDatos { nombre: string; rut: string; email: string; telefono: string; nacionalidad: string; fecha: string; hora: string; operacion: 'venta' | 'arriendo'; vigencia: string; garantia: string; incluirDireccion: boolean }
 export interface IOrdenVisitaProps {
@@ -44,7 +45,8 @@ export interface IOrdenVisitaProps {
   propiedades: { codigo: string; titulo: string; direccion: string; precio?: string }[];
   /** guarda los cambios en su origen y devuelve el PDF nuevo (lanza el error si algo falla) */
   alGuardar: (d: IOrdenDatos) => Promise<{ pdf: string }>;
-  alConfirmar: () => Promise<void>;
+  /** con el PDF propio del corredor, si subió uno */
+  alConfirmar: (pdf?: string) => Promise<void>;
 }
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -62,6 +64,7 @@ export function ConfirmarOrden({ aviso, pdf: pdf0, pdfPromesa, errorInicial, vis
   const { pdf, setPdf, cargando: cargandoPdf, errorCarga, aviso: avisoCarga, firmantes: firmantesPdf } = usePdfInicial(pdf0, pdfPromesa);
   const [guardando, setGuardando] = useState(false); const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(errorInicial || '');
+  const propio = usePdfPropio(setError);   // «Subir mi PDF»: se envía el suyo en vez del que arma Asset
   const sucio = JSON.stringify(v) !== JSON.stringify(guardado);
   const campo = (k: Exclude<keyof IOrdenDatos, 'incluirDireccion'>) => ({ value: v[k], onChange: (e: { target: { value: string } }) => { setV((x) => ({ ...x, [k]: e.target.value })); setError(''); } });
 
@@ -86,7 +89,7 @@ export function ConfirmarOrden({ aviso, pdf: pdf0, pdfPromesa, errorInicial, vis
     } catch (e) { setError(mensaje(e)); }
     setGuardando(false);
   };
-  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar(); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
+  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar(propio.pdf); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
 
   return <>
     <VentanaCabecera icono="key" titulo="Orden de visita" descripcion="Revisa los datos y ajústalos si hace falta: el PDF se actualiza al guardar." cerrable={!enviando} />
@@ -138,8 +141,8 @@ export function ConfirmarOrden({ aviso, pdf: pdf0, pdfPromesa, errorInicial, vis
           <ErrorVentana id="ovErr" texto={error || errorCarga} />
         </div>
 
-        <Card titulo="Vista previa" subtitulo="Así se envía a firmar" relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
-          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{pdf ? <PdfConFirmas pdf={pdf} firmantes={firmantesPdf} plantilla="orden-visita" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF.</p>}</div>
+        <Card titulo="Vista previa" subtitulo={propio.nombre ? `Tu PDF: ${propio.nombre}` : 'Así se envía a firmar'} relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
+          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{propio.pdf || pdf ? <PdfConFirmas pdf={propio.pdf || pdf} firmantes={firmantesPdf} plantilla="orden-visita" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF.</p>}</div>
         </Card>
       </div>
       {(aviso || avisoCarga) && <p className={`${NOTA} tw:mt-3`}>{aviso || avisoCarga}</p>}
@@ -148,7 +151,7 @@ export function ConfirmarOrden({ aviso, pdf: pdf0, pdfPromesa, errorInicial, vis
       {sucio ? <span className="tw:mr-auto tw:text-xs tw:text-muted">Cambios sin guardar</span> : <span className="tw:mr-auto"><Badge tono="verde" icono="check" ajustar>Todo guardado</Badge></span>}
       <Boton id="ovGuardar" variante="secundario" icono="save" cargando={guardando} disabled={(!sucio && !!pdf) || enviando} onClick={guardar}>Guardar y actualizar PDF</Boton>
       <Boton id="mOk" icono="sign" disabled={cargandoPdf || sucio || invalido || guardando || enviando} cargando={enviando} onClick={enviar} title={sucio ? 'Guarda los cambios antes de enviar' : undefined}>{enviando ? 'Enviando…' : 'Generar y enviar a firmar'}</Boton>
-      <MenuMas id="ovMas" opciones={[
+      <MenuMas id="ovMas" opciones={[propio.opcion('ovPropio', enviando),
         { id: 'ovDescargar', texto: 'Descargar PDF', icono: 'download', disabled: !pdf || guardando, alTocar: () => bajar(pdf, 'Orden de visita.pdf', setError) },
         { id: 'mCancel', texto: 'Cancelar', icono: 'x', disabled: enviando, alTocar: cerrarModal },
       ]} />

@@ -838,6 +838,8 @@ const avisosServidor = require('./avisos').crear({
   mostrar: (t) => toUI('agent:event', { type: 'aviso', texto: t }),
   manejadores: {
     wa_pedir_vinculo: async (a) => { toUI('agent:event', { type: 'aviso', texto: a.texto }); },
+    // Portal Inmobiliario: un corredor pidió algo (al administrador) o el administrador lo resolvió (al corredor); se trae la ficha al día
+    pi_aprobacion: async (a) => { try { await inmo.sincronizar(); } catch {} toUI('agent:event', { type: 'aviso', texto: a.texto }); toUI('agent:event', { type: 'datos', que: 'propiedades' }); },
     firmas: async (a) => { try { await inmo.sincronizar(); } catch {} avisarFirmas(a.texto); },
     // la firma de la etapa actual de un negocio: con la cuenta de Asset el negocio avanza (o se cierra) en el SERVIDOR al firmarse (ronda.ts →
     // NegocioAccionesService.avanzarPorFirma); aquí solo se trae lo nuevo y se avisa. Sin servidor (demo), negocios.avanzarPorFirma lo mueve.
@@ -1613,6 +1615,10 @@ handle('ml:revisar', (id, op, o) => ml.revisar(id, op, o).then((r) => ({ ...r, p
 handle('ml:publicar', (id, op, o) => ml.publicar(id, op, o));
 handle('ml:actualizar', (id, op) => ml.actualizar(id, op));
 handle('ml:estadoAviso', (id, op, st) => ml.cambiarEstado(id, op, st));
+// lo que un corredor pidió en Portal Inmobiliario: el administrador lo aprueba (hace la acción) o lo rechaza (portales/konver.js)
+handle('ml:aprobar', (id, op, accion) => (ml.aprobarAprobacion ? ml.aprobarAprobacion(id, op, accion) : sinKonverAun()));
+handle('ml:rechazar', (id, op, accion) => (ml.rechazarAprobacion ? ml.rechazarAprobacion(id, op, accion) : sinKonverAun()));
+const sinKonverAun = () => { throw Object.assign(new Error('KONVER no está disponible en el modo de prueba.'), { code: 'NO_APP' }); };
 handle('ml:sincronizar', () => ml.sincronizar());
 handle('ml:existentes', () => ml.avisosExistentes());
 handle('ml:vincular', (l) => ml.vincularAvisos(l));

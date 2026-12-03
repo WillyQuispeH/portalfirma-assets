@@ -8,7 +8,7 @@
 //    fuera de ese plazo se lanza FUERA_24H, igual que con wechatia, y quien llama pasa a una plantilla.
 //  · Plantillas: la «etiqueta» de Asset es el nombre de la plantilla de la corredora en Meta (minúsculas y «_»); los campos van como
 //    variables {{1}}, {{2}}… en el orden en que Asset los entrega. La plantilla se crea en la cuenta de WhatsApp de la corredora.
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- respuestas JSON de channels */
+
 import type { PrismaService } from '../prisma/prisma.service';
 import { componentesEnvio, mejorVersion, plantillaDe } from './plantillas-catalogo';
 import { Wechatia, WechatiaError, type Conversacion, type MensajeWa } from '../whatsapp/wechatia';
@@ -50,7 +50,8 @@ export class ClienteCanales extends Wechatia {
     private readonly bd: PrismaService,
     private readonly llamar: Interno,
     /** las plantillas de la cuenta de la corredora (para enviar la versión aprobada de una de Asset) */
-    private readonly plantillasDe: (corredoraId: string) => Promise<{ nombre: string; estado: string }[] | null> = () => Promise.resolve(null),
+    private readonly plantillasDe: (corredoraId: string) => Promise<{ nombre: string; estado: string }[] | null> = () =>
+      Promise.resolve(null),
     private readonly dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   ) {
     super({ token: 'canales', locationId: 'canales' }, dormir);
@@ -221,11 +222,18 @@ export class ClienteCanales extends Wechatia {
     // otra (p. ej. una que armó la corredora): las variables {{1}}, {{2}}… en el orden en que Asset entrega los campos
     const def = plantillaDe(nombre);
     // una de Asset: si se reenvió con versión nueva (asset_x_v2), se manda la aprobada más reciente
-    const vigente = def ? (mejorVersion(nombre, (await this.plantillasDe(this.corredoraCid).catch(() => null)) ?? [])?.nombre ?? nombre) : nombre;
+    const vigente = def
+      ? (mejorVersion(nombre, (await this.plantillasDe(this.corredoraCid).catch(() => null)) ?? [])?.nombre ?? nombre)
+      : nombre;
     const componentes = def
       ? componentesEnvio(def, o.campos)
       : Object.values(o.campos).length
-        ? [{ type: 'body', parameters: Object.values(o.campos).map((v) => ({ type: 'text', text: String(v ?? '').trim() || '-' })) }]
+        ? [
+            {
+              type: 'body',
+              parameters: Object.values(o.campos).map((v) => ({ type: 'text', text: String(v ?? '').trim() || '-' })),
+            },
+          ]
         : [];
     await this.pedir('whatsapp/enviar', {
       para: digitosCelular(contactId),

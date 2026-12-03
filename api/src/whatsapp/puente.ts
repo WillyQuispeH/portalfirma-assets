@@ -106,7 +106,10 @@ export class PuenteService {
     if (!lead) return;
     await anotar();
     const texto = nuevos
-      .map((m) => m.texto.trim() || (m.adjuntos.length ? '📎 Envió un archivo (míralo en la conversación de wechatia)' : ''))
+      .map(
+        (m) =>
+          m.texto.trim() || (m.adjuntos.length ? '📎 Envió un archivo (míralo en la conversación de wechatia)' : ''),
+      )
       .filter(Boolean)
       .join('\n');
     if (!texto) return;
@@ -139,12 +142,23 @@ export class PuenteService {
   }
 
   /** el interesado escribió por Instagram o Facebook (lo lee el observador): se reenvía igual al celular del corredor a cargo */
-  async entranteCanal(wa: Wechatia, corredoraId: string, leadId: string, canal: 'instagram' | 'facebook', textos: string[]) {
+  async entranteCanal(
+    wa: Wechatia,
+    corredoraId: string,
+    leadId: string,
+    canal: 'instagram' | 'facebook',
+    textos: string[],
+  ) {
     const act = await this.db.lead.findFirst({ where: { id: leadId, corredoraId, eliminadoEn: null } });
-    const texto = textos.map((t) => t.trim()).filter(Boolean).join('\n');
+    const texto = textos
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .join('\n');
     if (!act || !texto) return;
     const usuario = String(
-      ((((act.datos ?? {}) as Record<string, any>).canales ?? []) as { canal: string; usuario?: string }[]).find((c) => c.canal === canal)?.usuario ?? '',
+      ((((act.datos ?? {}) as Record<string, any>).canales ?? []) as { canal: string; usuario?: string }[]).find(
+        (c) => c.canal === canal,
+      )?.usuario ?? '',
     );
     const via = canal === 'instagram' ? `Instagram${usuario ? ' @' + usuario : ''}` : 'Facebook Messenger';
     await this.reenviar(wa, corredoraId, act, nombreDe(act), `(${via})`, texto);
@@ -162,7 +176,8 @@ export class PuenteService {
     let entregado = false;
     for (const id of destinos) {
       entregado = await this.ejecutivo.avisar(corredoraId, id, cuerpo, null, wa, false, async (messageId) => {
-        if (messageId) await this.db.waPuente.create({ data: { corredoraId, usuarioId: id, leadId: act.id, messageId } });
+        if (messageId)
+          await this.db.waPuente.create({ data: { corredoraId, usuarioId: id, leadId: act.id, messageId } });
       });
       if (entregado) break;
     }
@@ -183,13 +198,18 @@ export class PuenteService {
   ) {
     const t = telNorm(cv.telefono);
     if (!t || !cv.contactId || !cli.lead) return;
-    const h = await this.db.waHilo.findUnique({ where: { corredoraId_telefonoNorm: { corredoraId, telefonoNorm: t } } });
+    const h = await this.db.waHilo.findUnique({
+      where: { corredoraId_telefonoNorm: { corredoraId, telefonoNorm: t } },
+    });
     if (h?.ultimo || h?.ultEnvio) return;
-    const empresa = (await this.db.corredora.findUnique({ where: { id: corredoraId }, select: { nombre: true } }))?.nombre;
+    const empresa = (await this.db.corredora.findUnique({ where: { id: corredoraId }, select: { nombre: true } }))
+      ?.nombre;
     const primero = cli.nombre && !/^\+?\d/.test(cli.nombre) ? ` ${cli.nombre.split(/\s+/)[0]}` : '';
     const texto =
       `Hola${primero}, gracias por escribir${empresa ? ` a ${empresa}` : ''}. ` +
-      (corredor ? `Ya le pasé tu mensaje a ${corredor}, quien te responderá por este mismo chat.` : 'Ya pasé tu mensaje al equipo, que te responderá por este mismo chat.');
+      (corredor
+        ? `Ya le pasé tu mensaje a ${corredor}, quien te responderá por este mismo chat.`
+        : 'Ya pasé tu mensaje al equipo, que te responderá por este mismo chat.');
     try {
       const r = await wa.enviarAContacto(cv.contactId, texto);
       await this.enviados.registrar(corredoraId, cv.telefono, { messageId: r.messageId, texto, enHilo: false });
@@ -241,39 +261,53 @@ export class PuenteService {
     if (m.respondeA) {
       // WhatsApp cita por su propio id (wamid…): se busca ese mensaje en la conversación (su `altId`) para sacar el id de wechatia
       const orig = (await wa.mensajes(cv.id, 100)).find((x) => x.altId === m.respondeA || x.id === m.respondeA);
-      let p = await this.db.waPuente.findFirst({
+      const p = await this.db.waPuente.findFirst({
         where: { corredoraId: v.corredoraId, messageId: { in: [m.respondeA, ...(orig ? [orig.id] : [])] } },
         orderBy: { id: 'desc' },
       });
       const esAviso = !!orig && AVISO.test(orig.texto);
-      if (!p) this.log.warn(`cita sin vínculo: respondeA=${m.respondeA} mensaje=${orig?.id ?? 'no está en las últimas 100'} aviso=${esAviso}`);
+      if (!p)
+        this.log.warn(
+          `cita sin vínculo: respondeA=${m.respondeA} mensaje=${orig?.id ?? 'no está en las últimas 100'} aviso=${esAviso}`,
+        );
       let l: Lead | null = p
         ? await this.db.lead.findFirst({ where: { id: p.leadId, corredoraId: v.corredoraId, eliminadoEn: null } })
         : null;
       if (!l && esAviso) {
         // respaldo: el aviso dice a quién es («💬 *Nombre* (canal) escribió»)
-        const nombre = AVISO.exec(orig!.texto)![1];
+        const nombre = AVISO.exec(orig.texto)![1];
         const busca = await this.buscar(v, nombre);
         if (busca.length === 1) l = busca[0].lead;
         else if (busca.length > 1) {
           await this.preguntarCual(wa, v, cv, busca, nombre);
           return true;
         } else {
-          await this.decir(wa, v, cv, `No encontré a «${nombre}» entre tus interesados (¿se reasignó o se eliminó?): no puedo enviarle ese mensaje.`);
+          await this.decir(
+            wa,
+            v,
+            cv,
+            `No encontré a «${nombre}» entre tus interesados (¿se reasignó o se eliminó?): no puedo enviarle ese mensaje.`,
+          );
           return true;
         }
       }
       if (l) {
         // el lead pudo reasignarse desde que se reenvió el aviso: solo el dueño de hoy (o un administrador) puede responderle
         const quien = await this.db.usuario.findUnique({ where: { id: v.usuarioId }, select: { rol: true } });
-        if (quien?.rol === 'ADMIN' || l.corredorId === v.usuarioId) destino = { lead: l, nombre: nombreDe(l), telefono: telDe(l) };
+        if (quien?.rol === 'ADMIN' || l.corredorId === v.usuarioId)
+          destino = { lead: l, nombre: nombreDe(l), telefono: telDe(l) };
         else {
           await this.decir(wa, v, cv, `${nombreDe(l)} ya no está a tu cargo: no puedo enviarle ese mensaje.`);
           return true;
         }
       } else if (esAviso) {
         // era la respuesta a un aviso de un interesado, pero no se pudo identificar: no se manda al Agente
-        await this.decir(wa, v, cv, 'No pude saber a quién le respondes. Escribe «Para Nombre: …» con el nombre del interesado.');
+        await this.decir(
+          wa,
+          v,
+          cv,
+          'No pude saber a quién le respondes. Escribe «Para Nombre: …» con el nombre del interesado.',
+        );
         return true;
       }
     }
@@ -286,11 +320,21 @@ export class PuenteService {
           where: { corredoraId: v.corredoraId, eliminadoEn: null, datos: { path: ['corto'], equals: Number(c[1]) } },
         });
         if (!l) {
-          await this.decir(wa, v, cv, `No encontré al interesado #${c[1]}. Revisa el número del aviso o escribe «Para Nombre: …».`);
+          await this.decir(
+            wa,
+            v,
+            cv,
+            `No encontré al interesado #${c[1]}. Revisa el número del aviso o escribe «Para Nombre: …».`,
+          );
           return true;
         }
         if (u?.rol !== 'ADMIN' && l.corredorId !== v.usuarioId) {
-          await this.decir(wa, v, cv, `El interesado #${c[1]} no está a tu cargo: solo su corredor o un administrador puede escribirle.`);
+          await this.decir(
+            wa,
+            v,
+            cv,
+            `El interesado #${c[1]} no está a tu cargo: solo su corredor o un administrador puede escribirle.`,
+          );
           return true;
         }
         destino = { lead: l, nombre: nombreDe(l), telefono: telDe(l) };
@@ -305,7 +349,12 @@ export class PuenteService {
       if (!busca.length) {
         // si calza con un interesado de OTRO corredor se le dice (antes lo contestaba el Agente); si no, puede ser una orden para el Agente
         if (await this.buscar(v, x[1], true).then((a) => a.length > 0)) {
-          await this.decir(wa, v, cv, `«${x[1].trim()}» no está entre tus interesados: lo atiende otro corredor, y solo él o un administrador puede escribirle.`);
+          await this.decir(
+            wa,
+            v,
+            cv,
+            `«${x[1].trim()}» no está entre tus interesados: lo atiende otro corredor, y solo él o un administrador puede escribirle.`,
+          );
           return true;
         }
         return false;
@@ -325,7 +374,9 @@ export class PuenteService {
   private async preguntarCual(wa: Wechatia, v: WaVinculo, cv: Conversacion, busca: Candidato[], consulta: string) {
     const lista = busca
       .slice(0, 6)
-      .map((c, i) => `${i + 1}) ${c.nombre} ${((c.lead.datos as Record<string, any>)?.corto ? '#' + (c.lead.datos as Record<string, any>).corto + ' ' : '')}${cola(c.telefono) || (usuarioDe(c.lead) ? '@' + usuarioDe(c.lead) : c.lead.origen ? '(' + c.lead.origen + ')' : '')}`.trim())
+      .map((c, i) =>
+        `${i + 1}) ${c.nombre} ${(c.lead.datos as Record<string, any>)?.corto ? '#' + (c.lead.datos as Record<string, any>).corto + ' ' : ''}${cola(c.telefono) || (usuarioDe(c.lead) ? '@' + usuarioDe(c.lead) : c.lead.origen ? '(' + c.lead.origen + ')' : '')}`.trim(),
+      )
       .join('\n');
     await this.decir(
       wa,
@@ -375,9 +426,17 @@ export class PuenteService {
   }
 
   /** desde el celular del corredor: se responde y se le cuenta el resultado por WhatsApp */
-  private async enviarAlInteresado(wa: Wechatia, v: WaVinculo, cv: Conversacion, d: Candidato, cuerpo: string, m: MensajeWa) {
+  private async enviarAlInteresado(
+    wa: Wechatia,
+    v: WaVinculo,
+    cv: Conversacion,
+    d: Candidato,
+    cuerpo: string,
+    m: MensajeWa,
+  ) {
     const r = await this.responder(wa, v.corredoraId, v.usuarioId, d.lead, cuerpo);
-    const extra = r.ok && r.estado === 'enviado' && m.adjuntos.length ? ' (los archivos no se reenvían: solo el texto)' : '';
+    const extra =
+      r.ok && r.estado === 'enviado' && m.adjuntos.length ? ' (los archivos no se reenvían: solo el texto)' : '';
     await this.decir(wa, v, cv, extra ? r.mensaje.replace(/\.$/, extra + '.') : r.mensaje);
   }
 
@@ -401,19 +460,38 @@ export class PuenteService {
     const usuario = await this.db.usuario.findUnique({ where: { id: usuarioId }, select: { nombre: true, rol: true } });
     const nombre = nombreDe(lead);
     if (usuario?.rol !== 'ADMIN' && lead.corredorId !== usuarioId)
-      return { ok: false, estado: 'error', codigo: 'OTRO_CORREDOR', mensaje: `${nombre} no está a tu cargo: solo su corredor o un administrador puede escribirle.` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'OTRO_CORREDOR',
+        mensaje: `${nombre} no está a tu cargo: solo su corredor o un administrador puede escribirle.`,
+      };
     // freno: el mismo mensaje al mismo interesado no se repite en 10 minutos, y no más de 6 por minuto a un interesado
     const clave = `${usuarioId}|${lead.id}`;
     const ahora = Date.now();
     const previas = (this.salidas.get(clave) ?? []).filter((x) => ahora - x.t < 10 * 60_000);
     const h = huella(cuerpo);
     if (previas.some((x) => x.h === h))
-      return { ok: false, estado: 'error', codigo: 'DUPLICADO', mensaje: `Ya le mandé ese mismo mensaje a ${nombre} hace un momento: no lo repetí.` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'DUPLICADO',
+        mensaje: `Ya le mandé ese mismo mensaje a ${nombre} hace un momento: no lo repetí.`,
+      };
     if (previas.filter((x) => ahora - x.t < 60_000).length >= 6)
-      return { ok: false, estado: 'error', codigo: 'DEMASIADOS', mensaje: `Le has escrito demasiadas veces seguidas a ${nombre}: espera un minuto.` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'DEMASIADOS',
+        mensaje: `Le has escrito demasiadas veces seguidas a ${nombre}: espera un minuto.`,
+      };
     previas.push({ t: ahora, h });
     this.salidas.set(clave, previas);
-    if (this.salidas.size > 2000) for (const k of this.salidas.keys()) { this.salidas.delete(k); break; }
+    if (this.salidas.size > 2000)
+      for (const k of this.salidas.keys()) {
+        this.salidas.delete(k);
+        break;
+      }
     const corredor = usuario?.nombre || 'Tu corredor';
     const texto = `*${corredor}* (corredor):\n${cuerpo}`.slice(0, 3800);
     const telefono = telDe(lead);
@@ -435,7 +513,12 @@ export class PuenteService {
       }
     }
     if (!tel)
-      return { ok: false, estado: 'error', codigo: 'SIN_CANAL', mensaje: `${nombre} no tiene celular guardado ni escribió por Instagram o Facebook: no hay por dónde escribirle.` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'SIN_CANAL',
+        mensaje: `${nombre} no tiene celular guardado ni escribió por Instagram o Facebook: no hay por dónde escribirle.`,
+      };
     try {
       const r = await wa.enviar({
         telefono,
@@ -472,7 +555,12 @@ export class PuenteService {
         }
         return this.plantillaYPendiente(wa, corredoraId, usuarioId, lead, cuerpo, corredor);
       }
-      return { ok: false, estado: 'error', codigo: 'NO_ENVIADO', mensaje: `No pude enviarle a ${nombre}: ${(e as Error).message.slice(0, 200)}` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'NO_ENVIADO',
+        mensaje: `No pude enviarle a ${nombre}: ${(e as Error).message.slice(0, 200)}`,
+      };
     }
   }
 
@@ -501,7 +589,11 @@ export class PuenteService {
         dd.pendiente = { usuarioId, corredor, texto: cuerpo.slice(0, 3500), en: new Date().toISOString() };
         dd.historial = [
           ...(dd.historial || []),
-          { fecha: new Date().toISOString(), texto: `${corredor} le mandó la plantilla de primer contacto; su mensaje saldrá cuando responda`, tipo: 'canal' },
+          {
+            fecha: new Date().toISOString(),
+            texto: `${corredor} le mandó la plantilla de primer contacto; su mensaje saldrá cuando responda`,
+            tipo: 'canal',
+          },
         ].slice(-200);
         return { datos: dd, cols: {} };
       });
@@ -512,15 +604,19 @@ export class PuenteService {
         mensaje: `📨 ${nombre} no ha escrito en las últimas 24 h: le mandé la plantilla de primer contacto. Tu mensaje saldrá solo cuando responda.`,
       };
     } catch (e) {
-      return { ok: false, estado: 'error', codigo: 'NO_ENVIADO', mensaje: `No pude enviarle la plantilla a ${nombre}: ${(e as Error).message.slice(0, 200)}` };
+      return {
+        ok: false,
+        estado: 'error',
+        codigo: 'NO_ENVIADO',
+        mensaje: `No pude enviarle la plantilla a ${nombre}: ${(e as Error).message.slice(0, 200)}`,
+      };
     }
   }
 
   /** el interesado respondió: sale el mensaje que el corredor dejó pendiente (si no pasaron más de 7 días) */
   private async entregarPendiente(wa: Wechatia, corredoraId: string, lead: Lead, cv: Conversacion) {
     const p = ((lead.datos ?? {}) as Record<string, any>).pendiente as
-      | { usuarioId: string; corredor: string; texto: string; en: string }
-      | undefined;
+      { usuarioId: string; corredor: string; texto: string; en: string } | undefined;
     if (!p?.texto || !cv.contactId) return;
     // se retira primero: si dos rondas coinciden, solo una lo manda
     const retirado = await this.leads.cambiar(lead.id, (dd) => {
@@ -535,13 +631,33 @@ export class PuenteService {
       const r = await wa.enviarAContacto(cv.contactId, texto);
       await this.enviados.registrar(corredoraId, telDe(lead), { messageId: r.messageId, texto, enHilo: false });
       await this.leads.anotar(lead, [
-        { k: r.messageId ? 'wc' + r.messageId : 'as' + Date.now().toString(36), fecha: horaChile(), de: 'broker', autor: p.corredor, texto: p.texto },
+        {
+          k: r.messageId ? 'wc' + r.messageId : 'as' + Date.now().toString(36),
+          fecha: horaChile(),
+          de: 'broker',
+          autor: p.corredor,
+          texto: p.texto,
+        },
       ]);
       await this.leads.contactado(lead, `${p.corredor} respondió por WhatsApp`).catch(() => null);
-      await this.ejecutivo.avisar(corredoraId, p.usuarioId, `✅ ${nombreDe(lead)} respondió y ya le llegó tu mensaje pendiente.`, null, wa, false);
+      await this.ejecutivo.avisar(
+        corredoraId,
+        p.usuarioId,
+        `✅ ${nombreDe(lead)} respondió y ya le llegó tu mensaje pendiente.`,
+        null,
+        wa,
+        false,
+      );
     } catch (e) {
       this.log.warn(`mensaje pendiente de ${lead.id}: ${(e as Error).message}`);
-      await this.ejecutivo.avisar(corredoraId, p.usuarioId, `No pude entregarle tu mensaje pendiente a ${nombreDe(lead)}: ${(e as Error).message.slice(0, 160)}`, null, wa, true);
+      await this.ejecutivo.avisar(
+        corredoraId,
+        p.usuarioId,
+        `No pude entregarle tu mensaje pendiente a ${nombreDe(lead)}: ${(e as Error).message.slice(0, 160)}`,
+        null,
+        wa,
+        true,
+      );
     }
   }
 
@@ -623,7 +739,10 @@ export class PuenteService {
 }
 
 const enviarEsquema = z.object({ texto: z.string().trim().min(1, 'Escribe el mensaje.').max(3500) });
-const enviarPropiedadEsquema = z.object({ propiedadId: z.string().uuid(), operacion: z.enum(['venta', 'arriendo']).optional() });
+const enviarPropiedadEsquema = z.object({
+  propiedadId: z.string().uuid(),
+  operacion: z.enum(['venta', 'arriendo']).optional(),
+});
 
 const pesos = (n: unknown, m: string | null | undefined) => {
   const v = Number(n);
@@ -634,8 +753,11 @@ const pesos = (n: unknown, m: string | null | undefined) => {
 /** el aviso público de la propiedad en un portal: el activo primero, y el de la operación pedida */
 const enlaceDePortal = (portales: unknown, op?: string) => {
   const todos: { url: string; activo: boolean; op: string }[] = [];
-  for (const por of Object.values((portales ?? {}) as Record<string, Record<string, { permalink?: string; status?: string }>>))
-    for (const [o, a] of Object.entries(por ?? {})) if (a?.permalink) todos.push({ url: a.permalink, activo: a.status === 'active', op: o });
+  for (const por of Object.values(
+    (portales ?? {}) as Record<string, Record<string, { permalink?: string; status?: string }>>,
+  ))
+    for (const [o, a] of Object.entries(por ?? {}))
+      if (a?.permalink) todos.push({ url: a.permalink, activo: a.status === 'active', op: o });
   todos.sort((x, y) => Number(y.activo) - Number(x.activo) || Number(y.op === op) - Number(x.op === op));
   return todos[0]?.url ?? '';
 };
@@ -660,7 +782,10 @@ export class LeadsEnvioController {
     if (!lead) throw new NotFoundException('El lead no existe.');
     const wa = await this.wa.cliente(u.corredoraId);
     if (!wa)
-      throw new BadRequestException({ message: 'El WhatsApp de la empresa no está conectado en Asset.', code: 'SIN_CLAVE' });
+      throw new BadRequestException({
+        message: 'El WhatsApp de la empresa no está conectado en Asset.',
+        code: 'SIN_CLAVE',
+      });
     const r = await this.puente.responder(wa, u.corredoraId, u.sub, lead, b.texto);
     if (!r.ok) {
       const cuerpo = { message: r.mensaje, code: r.codigo };
@@ -689,7 +814,10 @@ export class LeadsEnvioController {
     if (!p) throw new NotFoundException('Esa propiedad ya no está en la cartera.');
     const wa = await this.wa.cliente(u.corredoraId);
     if (!wa)
-      throw new BadRequestException({ message: 'El WhatsApp de la empresa no está conectado en Asset.', code: 'SIN_CLAVE' });
+      throw new BadRequestException({
+        message: 'El WhatsApp de la empresa no está conectado en Asset.',
+        code: 'SIN_CLAVE',
+      });
     const op = b.operacion ?? (p.arriendo && !p.venta ? 'arriendo' : 'venta');
     const precio =
       op === 'arriendo' && p.precioArriendo != null

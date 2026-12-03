@@ -102,16 +102,15 @@ export function MenuPaso({ post, revision, pagos, aceptacion, alCambioDocs, titu
     } catch (e) { toast((e as Error).message, 6000); }
     setRevisando(null);
   };
-  // cada vez que se abre el paso, se pregunta a Portalfirma si ya firmaron lo que está en firma
+  // cada vez que se abre el paso, si hay algo en firma se le pide al servidor «revisar ahora»: una sola pasada por el listado de
+  // Portalfirma (getAll) para toda la corredora, sin consultar cada operación; lo que cambió llega con la sincronización
   useEffect(() => {
-    const pendientes = (documentos || []).filter((d) => d.operacion && d.estado !== 'Firmado').map((d) => Number(d.operacion));
+    const pendientes = (documentos || []).filter((d) => d.operacion && d.estado !== 'Firmado');
     if (!pendientes.length) return undefined;
     let vivo = true; setRevisandoAuto(true);
     (async () => {
       let cambio = false;
-      for (const op of pendientes) {
-        try { const r: any = await api('firRevisar', op); if (!vivo) return; if (r?.estado === 'firmado') { setFirmados((x) => ({ ...x, [op]: true })); cambio = true; } } catch { /* sin sesión o sin red: queda el botón «Revisar si ya firmó» */ }
-      }
+      try { const r: any = await api('firRonda'); cambio = Array.isArray(r) ? r.length > 0 : !!r?.length; } catch { /* sin sesión o sin red: queda el botón «Revisar si ya firmó» */ }
       if (vivo) { setRevisandoAuto(false); if (cambio) alCambioDocs?.(); }
     })();
     return () => { vivo = false; };

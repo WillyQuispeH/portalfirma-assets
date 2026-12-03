@@ -26,7 +26,7 @@ model Corredora {
   nombre           String
   rut              String?              @unique
   /// siguiente número del código de propiedad (PF-1001, PF-1002…); se toma con UPDATE … RETURNING (atómico)
-  siguienteCodigo  Int                  @default(1001) @map("siguiente_codigo")
+  siguienteCodigo  Int                  @default(7000) @map("siguiente_codigo")
   /// quién maneja los mensajes (WhatsApp, Messenger, Instagram, Lead Ads) de la corredora: wechatia (lo de siempre) o
   /// asset-channels (Meta propio). Lo cambia soporte desde asset-admin; el escritorio muestra los botones que corresponden.
   mensajeria       ProveedorMensajeria  @default(WECHATIA)

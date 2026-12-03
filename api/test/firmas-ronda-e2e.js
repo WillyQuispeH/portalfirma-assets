@@ -37,7 +37,13 @@ function cifrar(texto) {
 // ---------------------------------------------------------------- Portalfirma falso
 const TOKEN = 'tok-prueba-' + SUF; const ID_API = 'id-api-' + SUF; const CUSTOMER = '11111111-2222-3333-4444-555555555555';
 const OP = 900000000 + Math.floor(Math.random() * 90000000); // números de operación que no chocan con los reales
-const DET = {}; const consultas = [];
+const DET = {}; const consultas = []; const detalles = [];
+// una operación del falso → fila de POST /document/getAll (como la entrega Portalfirma: sin correo ni celular, RUT en documentoId)
+const etapaDe = (d) => (d.status === 'finalized' ? 'finalized' : d.status === 'unPayed' ? 'inactive' : 'process');
+const filaDe = (op, d) => ({
+  status: d.status, contract: { id: 'proc-' + op, operation: op, createdDate: new Date().toISOString(), updateDate: new Date().toISOString(), document_name: 'generic', ...(d.legalized ? { legalized: 'leg-' + op } : {}) },
+  signers: (d.signatories || []).map((q, i) => ({ signed: !!q.signed, fullName: q.name || '', documentoId: q.rut || '', isSignatory: true, number: i + 1 })),
+});
 // la API de integración: POST /api/auth/generateToken (credenciales → token) y GET /api/document/getByOperation/:op (con `id` y Bearer)
 function portalfirmaFalso() {
   const s = http.createServer(async (rq, rs) => {
@@ -49,9 +55,15 @@ function portalfirmaFalso() {
       return c.email === 'int@x.cl' && c.password === 'clave-pf' && c.customer_id === CUSTOMER ? json(200, { success: true, data: { token: TOKEN }, error: null }) : json(401, { success: false, data: null, error: 'Unauthorized' });
     }
     if (rq.headers.authorization !== 'Bearer ' + TOKEN) return json(401, { success: false, data: null, error: 'Unauthorized' });
+    if (rq.method === 'POST' && rq.url === '/api/document/getAll') {
+      const c = JSON.parse(b || '{}'); consultas.push(c.stage);
+      const filas = Object.entries(DET).filter(([, d]) => d !== 'error' && etapaDe(d) === c.stage).map(([op, d]) => filaDe(Number(op), d));
+      const desde = (c.page - 1) * c.pageSize;
+      return json(200, { success: true, data: { data: filas.slice(desde, desde + c.pageSize), pagination: { limit: c.pageSize, totalPages: Math.max(1, Math.ceil(filas.length / c.pageSize)), currentPage: c.page, totalRecords: filas.length } }, error: null });
+    }
     const m = /^\/api\/document\/getByOperation\/(\d+)$/.exec(rq.url || '');
     if (rq.method === 'GET' && m) {
-      const operation = Number(m[1]); consultas.push(operation); const d = DET[operation];
+      const operation = Number(m[1]); detalles.push(operation); const d = DET[operation];
       if (d === 'error') return json(404, { success: false, data: null, error: 'operación no encontrada' });
       return json(200, { success: true, data: d || {}, error: null });
     }
@@ -93,8 +105,8 @@ const firmante = (name, rut, signed, alias) => ({ name, rut, signed, email: name
 
     // ---- revisar ahora (lo pide otro corredor: la sesión es de la corredora)
     let r = await req('POST', '/firmas/revisar', null, t2);
-    ok(r.s === 200 && r.j.revisadas === 4 && consultas.length === 5, 'revisar ahora consulta lo que está en firma (4 documentos y la firma del negocio; 4 respondieron) con la sesión de la corredora');
-    ok(!consultas.includes(o5n) && !consultas.includes(OP + 11), 'lo ya firmado no se consulta');
+    ok(r.s === 200 && r.j.revisadas === 4 && consultas.length >= 1 && consultas.length <= 4, 'revisar ahora usa el listado de Portalfirma (getAll por etapa) con la sesión de la corredora (4 documentos y la firma del negocio; 4 aparecen)');
+    ok(detalles.length === 0, 'sin pedir el detalle de cada operación (getByOperation)');
     ok(r.j.cambios.includes(`Ana Pérez (propietario) firmó «Doc ${o1n}»`), 'avisa quién firmó, con su calidad aunque Portalfirma no la informe');
     ok(r.j.cambios.includes(`«Doc ${o2n}» quedó firmado por todos`) && r.j.cambios.includes(`«Doc ${o2n}» quedó legalizado`), 'y cuando quedó firmado por todos y legalizado');
     const F = async (op) => db.firma.findUnique({ where: { id: `op${op}` } });
@@ -104,10 +116,12 @@ const firmante = (name, rut, signed, alias) => ({ name, rut, signed, email: name
     ok(a2.estado === 'firmado' && a2.legalizado && a2.firmadoEn && a2.firmados === 2, 'el firmado por todos queda firmado y legalizado, con su fecha');
     const a3 = await F(o3n);
     ok(a3.version === f3.version && a3.revisadoEn, 'lo que no cambió solo marca la hora de revisión (sin nueva versión)');
+    ok(a3.firmantes[0].email === 'ana@x.cl' && a3.firmantes[0].telefono === '+56911112222', 'el correo y el celular guardados no se pierden aunque el listado no los traiga');
     const a4 = await F(o4n);
     ok(a4.version === 1 && a4.estado === 'en_firma', 'un error de Portalfirma en una no corta la vuelta ni la cambia');
-    const lista = (await req('GET', `/firmas?desde=${encodeURIComponent(new Date(Date.now() - 60000).toISOString())}`, null, t2)).j.items;
-    ok(lista.some((x) => x.id === `op${o1n}` && x.firmantes[0].firmo), 'toda la corredora ve el cambio al sincronizar');
+    const desde = encodeURIComponent(new Date(Date.now() - 60000).toISOString());
+    ok((await req('GET', `/firmas?desde=${desde}`, null, t1)).j.items.some((x) => x.id === `op${o1n}` && x.firmantes[0].firmo), 'quien la envió ve el cambio al sincronizar');
+    ok((await req('GET', `/firmas?desde=${desde}`, null, t2)).j.items.every((x) => x.id !== `op${o1n}` || x.eliminado), 'otro corredor no la ve (cada corredor ve solo sus documentos)');
 
     // ---- el negocio
     const n = await db.negocio.findUnique({ where: { id: NEG } });
@@ -130,6 +144,15 @@ const firmante = (name, rut, signed, alias) => ({ name, rut, signed, email: name
     const antes = consultas.length;
     r = await req('POST', '/firmas/revisar', null, t1);
     ok(r.j.revisadas === 0 && consultas.length === antes, 'revisar de nuevo enseguida no vuelve a consultar Portalfirma');
+
+    // ---- eventos de Portalfirma (callbackUrl de sendToSign)
+    ok((await req('POST', `/portalfirma/eventos/${co.id}.malo`, { event: 'document.stage', operation: o4n })).s === 404, 'un evento con la dirección mal firmada: 404');
+    const tok = `${co.id}.${crypto.createHmac('sha256', env.JWT_SECRETO).update('portalfirma-eventos:' + co.id).digest('base64url').slice(0, 32)}`;
+    DET[o4n] = { status: 'finalized', signatories: [firmante('Ana Pérez', '12345678-5', true), firmante('Bruno Soto', '98765432-1', true)] };
+    r = await req('POST', `/portalfirma/eventos/${tok}`, { event: 'document.stage', processId: 'proc-' + o4n, operation: o4n, occurredAt: new Date().toISOString(), data: { stage: 'finalized' } });
+    ok(r.s === 200 && r.j.ok, 'el evento de Portalfirma se recibe sin sesión (lo protege la dirección firmada)');
+    for (let i = 0; i < 40 && (await F(o4n)).estado !== 'firmado'; i++) await new Promise((x) => setTimeout(x, 250));
+    ok((await F(o4n)).estado === 'firmado', 'el evento adelanta la revisión: la operación queda firmada sin esperar la ronda');
 
     // ---- sin sesión de Portalfirma
     await db.firma.create({ data: { id: `op${OP + 20}`, corredoraId: otra.id, operacion: OP + 20, documento: 'Otra', enviadoPorId: o1.id } });

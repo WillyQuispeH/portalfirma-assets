@@ -17,14 +17,14 @@ function crear({ inmo, negocios }) {
       if (simulada()) { const n = negocios.ver(negocioId); return { ok: true, pdf: PDF_MINIMO, archivo: 'Promesa de compraventa (simulada).pdf', comprador: n.cliente?.nombre || '', propiedad: n.prop?.codigo || '' }; }
       return revisar(await api('POST', '/promesas-compraventa/vista-previa', { negocioId: String(negocioId) }, ESPERA));
     },
-    async enviar({ negocioId }) {
+    async enviar({ negocioId, pdf }) {
       if (simulada()) {
         const n = negocios.ver(negocioId); const op = 930000 + Math.floor(Math.random() * 9999);
         negocios.vincularFirma(negocioId, 'promesa', op);
         inmo.agregarFirma({ operacion: op, plantilla: 'Promesa de compraventa nº 1', origen: 'asset', fecha: new Date().toISOString(), estado: 'en_firma', firmantes: [{ nombre: n.cliente?.nombre, rut: n.cliente?.rut, rol: 'Comprador', personaId: n.cliente?.id }], negocioId }, [n.prop?.id], `Promesa de compraventa enviada a firmar a ${n.cliente?.nombre} (operación ${op})`);
         return { ok: true, enviada: true, operacion: op, numero: 1, comprador: n.cliente?.nombre, indicacion: 'Promesa simulada (pruebas).', simulada: true };
       }
-      const r = revisar(await api('POST', '/promesas-compraventa/enviar', { negocioId: String(negocioId) }, ESPERA));
+      const r = revisar(await api('POST', '/promesas-compraventa/enviar', { negocioId: String(negocioId), ...(pdf ? { pdf } : {}) }, ESPERA));
       try { await inmo.sincronizar(); } catch { /* se trae en la próxima sincronización */ }   // trae la firma y el negocio que creó el servidor
       return r;
     },

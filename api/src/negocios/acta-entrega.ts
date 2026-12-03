@@ -17,7 +17,13 @@ import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { buscarVisible } from '../comun/asignados';
 import { ActividadService } from '../comun/actividad.service';
 import { PdfService } from '../documentos/pdf.service';
-import { EnvioFirmaService, type FirmanteEnvio, respuestaEnvio } from '../documentos/envio-firma';
+import {
+  EnvioFirmaService,
+  type FirmanteEnvio,
+  respuestaEnvio,
+  pdfPropio,
+  pdfPropioEsquema,
+} from '../documentos/envio-firma';
 import { llenar } from '../documentos/plantilla';
 import { hoy } from '../whatsapp/comun';
 import { datosCorredora } from '../documentos/corredora-doc';
@@ -179,13 +185,13 @@ export class ActaEntregaService {
     };
   }
 
-  async enviar(u: UsuarioToken, negocioId: string): Promise<Record<string, unknown>> {
+  async enviar(u: UsuarioToken, negocioId: string, propio?: Buffer): Promise<Record<string, unknown>> {
     const x = await this.armar(u, negocioId);
     if ('error' in x) return { error: x.error };
     const numero = await this.tomarNumero(u.corredoraId);
-    const bytes = await this.pdfs.pdf(
-      llenar(await this.plantillasDoc.html(u.corredoraId, 'acta-entrega'), x.vars(numero)),
-    );
+    const bytes =
+      propio ??
+      (await this.pdfs.pdf(llenar(await this.plantillasDoc.html(u.corredoraId, 'acta-entrega'), x.vars(numero))));
     const r = await this.envio.enviar({
       plantilla: 'acta-entrega',
       corredoraId: u.corredoraId,
@@ -228,7 +234,7 @@ export class ActaEntregaService {
             email: f.email,
             telefono: f.phone ?? '',
             firmo: false,
-          })) as Prisma.InputJsonValue,
+          })),
           datos: { formato: 'acta_entrega', hito: 'entrega', numero, tipoFirma: r.tipoFirma, tramite: r.tramite },
         },
         update: {},
@@ -280,7 +286,7 @@ export class ActaEntregaService {
   }
 }
 
-const pedidoEsquema = z.object({ negocioId: z.string().trim().min(1).max(80) });
+const pedidoEsquema = z.object({ negocioId: z.string().trim().min(1).max(80), pdf: pdfPropioEsquema });
 
 @Controller('actas-entrega')
 export class ActaEntregaController {
@@ -295,6 +301,6 @@ export class ActaEntregaController {
   @Post('enviar')
   @HttpCode(200)
   enviar(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(pedidoEsquema)) b: z.infer<typeof pedidoEsquema>) {
-    return this.s.enviar(u, b.negocioId);
+    return this.s.enviar(u, b.negocioId, pdfPropio(b.pdf));
   }
 }

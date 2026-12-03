@@ -28,6 +28,7 @@ import { AvisoDominio, type ICambiosFicha, type IDominioFicha } from './AvisoDom
 import { PdfCargando } from '../agenda/VisorPdf';
 import PdfConFirmas from '../agenda/PdfConFirmas';
 import { usePdfInicial, type IPdfInicial } from '../agenda/usePdfInicial';
+import { usePdfPropio } from '../agenda/usePdfPropio';
 
 export interface ICartaDatos {
   nombre: string; rut: string; email: string; telefono: string; nacionalidad: string; estadoCivil: string; profesion: string; direccion: string;
@@ -49,7 +50,7 @@ export interface ICartaOfertaProps {
   /** guarda los cambios en su origen y devuelve el PDF nuevo (lanza el error si algo falla) */
   alGuardar: (d: ICartaDatos) => Promise<{ pdf: string }>;
   /** op.conPropietario: el propietario también firma (acepta la carta). En venta el vendedor siempre firma (true); en arriendo es opcional */
-  alConfirmar: (op: { conPropietario: boolean }) => Promise<void>;
+  alConfirmar: (op: { conPropietario: boolean; pdf?: string }) => Promise<void>;
   /** venta: la inscripción de dominio que tiene la ficha (si falta, el documento dice «en el Conservador de Bienes Raíces respectivo» y se avisa aquí) */
   dominio?: IDominioFicha;
   /** guarda la inscripción en la ficha de la propiedad y devuelve el PDF nuevo */
@@ -67,6 +68,7 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
   const { pdf, setPdf, cargando: cargandoPdf, errorCarga, firmantes: firmantesPdf } = usePdfInicial(pdf0, pdfPromesa);
   const [guardando, setGuardando] = useState(false); const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(errorInicial || '');
+  const propio = usePdfPropio(setError);   // «Subir mi PDF»: se envía el suyo en vez del que arma Asset
   const [conProp, setConProp] = useState(tipo === 'venta'); // el propietario acepta con su firma: en venta siempre; en arriendo, opcional
   const sucio = JSON.stringify(v) !== JSON.stringify(guardado) || props.some((p, i) => personaCambio(p, propsGuardado[i]));
   const venta = tipo === 'venta';
@@ -81,10 +83,12 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
     rut: !rutValido(v.rut) ? 'El RUT no es válido' : '',
     email: !correoValido(v.email) ? 'Escribe un correo válido: ahí recibe el enlace para firmar' : '',
     monto: !(Number(String(v.monto).replace(/\./g, '').replace(',', '.')) > 0) ? 'Escribe el monto ofrecido' : '',
-    vigencia: v.vigencia && !/^\d{1,3}$/.test(v.vigencia) ? 'Solo días, en número' : '',
+    vigencia: v.vigencia && !(/^\d{1,3}$/.test(v.vigencia) && +v.vigencia >= 1 && +v.vigencia <= 120) ? 'Entre 1 y 120 días' : '',
     venta: venta && [v.piePct, v.promesaDias, v.escrituraDias, v.seriedadUF, v.comisionPct].some((x) => x !== '' && !(Number(String(x).replace(',', '.')) > 0)) ? 'Las condiciones de la compraventa van en números' : '',
   };
   const invalido = Object.values(err).some(Boolean);
+  // la fecha hasta la que vale la oferta (la carta imprime lo mismo: hoy + los días)
+  const vence = (() => { const d = Number(v.vigencia || 3); if (!(d >= 1 && d <= 120)) return undefined; const f = new Date(); f.setDate(f.getDate() + d); return `Vence el ${f.toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })}`; })();
 
   const guardar = async () => {
     if (invalido) return setError('Corrige los datos marcados antes de guardar.');
@@ -99,7 +103,7 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
     setGuardando(false);
   };
   const descargar = async () => { if (!pdf) return; try { const ruta = await descargarPdf(pdf, `Carta oferta ${propiedad.codigo}.pdf`); if (ruta) toast('PDF guardado.'); } catch (e) { setError(mensaje(e)); } };
-  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar({ conPropietario: conProp }); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
+  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar({ conPropietario: conProp, pdf: propio.pdf }); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
 
   return <>
     <VentanaCabecera icono="sign" titulo="Carta oferta" descripcion="Revisa los datos y ajústalos si hace falta: el PDF se actualiza al guardar." cerrable={!enviando} />
@@ -120,7 +124,7 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
                 <Input etiqueta={venta ? 'Reserva' : 'Garantía'} id="coGarantia" placeholder={venta ? 'Ej.: UF 100' : 'Ej.: 1 mes de renta'} autoComplete="off" {...campo('garantia')} />
                 <Input etiqueta="Plazo" id="coPlazo" placeholder={venta ? 'Ej.: escriturar en 60 días' : 'Ej.: 12 meses'} autoComplete="off" {...campo('plazo')} />
               </div>
-              <Input etiqueta="Vigencia de la oferta" id="coVigencia" inputMode="numeric" sufijo="días" placeholder="5" error={err.vigencia} {...campo('vigencia')} />
+              <Input etiqueta="Vigencia de la oferta" id="coVigencia" inputMode="numeric" sufijo="días" placeholder="3" error={err.vigencia} ayuda={vence} {...campo('vigencia')} />
               <Textarea etiqueta={<>Condiciones <span className="tw:font-normal tw:text-muted">(opcional)</span></>} id="coCond" rows={3} placeholder="Algo que el oferente pide o acepta" {...campo('condiciones')} />
             </div>
           </Card>
@@ -164,8 +168,8 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
           <ErrorVentana id="coErr" texto={error || errorCarga} />
         </div>
 
-        <Card titulo="Vista previa" subtitulo="Así se envía a firmar" relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
-          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{pdf ? <PdfConFirmas pdf={pdf} firmantes={firmantesPdf} plantilla="carta-oferta" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF.</p>}</div>
+        <Card titulo="Vista previa" subtitulo={propio.nombre ? `Tu PDF: ${propio.nombre}` : 'Así se envía a firmar'} relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
+          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{propio.pdf || pdf ? <PdfConFirmas pdf={propio.pdf || pdf} firmantes={firmantesPdf} plantilla="carta-oferta" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF.</p>}</div>
         </Card>
       </div>
       <p className={`${NOTA} tw:mt-3`}>Firmar en Asset es opcional: puedes descargar el PDF. Si lo envías, se cobra del saldo de Portalfirma y {venta ? 'el comprador y el vendedor reciben' : conProp ? 'cada firmante recibe' : 'el arrendatario recibe'} el enlace en su correo; el tipo de firma lo define la plantilla (Configuración › Plantillas). Cuando se firme, el negocio avanza solo.</p>
@@ -174,7 +178,7 @@ export function CartaOferta({ pdf: pdf0, pdfPromesa, errorInicial, tipo, datos, 
       {sucio ? <span className="tw:mr-auto tw:text-xs tw:text-muted">Cambios sin guardar</span> : <span className="tw:mr-auto"><Badge tono="verde" icono="check" ajustar>Todo guardado</Badge></span>}
       <Boton id="coGuardar" variante="secundario" icono="save" cargando={guardando} disabled={!sucio || enviando} onClick={guardar}>Guardar y actualizar PDF</Boton>
       <Boton id="mOk" icono="sign" disabled={cargandoPdf || sucio || invalido || faltaPropietario.length > 0 || guardando || enviando} cargando={enviando} onClick={enviar} title={sucio ? 'Guarda los cambios antes de enviar' : faltaPropietario.length ? `Falta: ${faltaPropietario.join(', ')}` : undefined}>{enviando ? 'Enviando…' : 'Generar y enviar a firmar'}</Boton>
-      <MenuMas id="coMas" opciones={[
+      <MenuMas id="coMas" opciones={[propio.opcion('coPropio', enviando),
         { id: 'coDescargar', texto: 'Descargar PDF', icono: 'download', disabled: !pdf || guardando, alTocar: descargar },
         { id: 'mCancel', texto: 'Cancelar', icono: 'x', disabled: enviando, alTocar: cerrarModal },
       ]} />

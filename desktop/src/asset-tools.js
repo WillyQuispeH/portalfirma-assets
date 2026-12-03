@@ -103,7 +103,7 @@ function crear({ inmo, negocios, agenda, ml, pf, cambiarPropiedad, docs, pubs, e
       return { r, p, c, n };
     }
     const r = await require('./asset').llamar('POST', `/ordenes-visita/${accion}`, { propiedadId: p.id, ...(otras.length ? { otras } : {}), ...(c ? { personaId: c.id } : { visitante: a.visitante, rut: a.rut }),
-      ...(a.email ? { email: a.email } : {}), ...(a.telefono ? { telefono: a.telefono } : {}), ...(a.fecha ? { fecha: a.fecha } : {}), ...(a.hora ? { hora: a.hora } : {}), ...(a.operacion ? { operacion: a.operacion } : {}), ...(a.vigencia_dias ? { vigenciaDias: String(a.vigencia_dias) } : {}), ...(a.garantia_seriedad ? { garantiaSeriedad: String(a.garantia_seriedad) } : {}), incluirDireccion: a.incluir_direccion, ...(n ? { negocioId: n.id } : {}) }, 90000);   // generar el PDF puede tardar (Chromium y las fotos)
+      ...(a.email ? { email: a.email } : {}), ...(a.telefono ? { telefono: a.telefono } : {}), ...(a.fecha ? { fecha: a.fecha } : {}), ...(a.hora ? { hora: a.hora } : {}), ...(a.operacion ? { operacion: a.operacion } : {}), ...(a.vigencia_dias ? { vigenciaDias: String(a.vigencia_dias) } : {}), ...(a.garantia_seriedad ? { garantiaSeriedad: String(a.garantia_seriedad) } : {}), incluirDireccion: a.incluir_direccion, ...(n ? { negocioId: n.id } : {}), ...(accion === 'enviar' && a.__pdf ? { pdf: a.__pdf } : {}) }, 90000);   // generar el PDF puede tardar (Chromium y las fotos)
     if (r?.error) throw err(r.error);
     return { r, p, c, n };
   }

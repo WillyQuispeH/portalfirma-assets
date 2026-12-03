@@ -252,7 +252,7 @@ export class ClientesService {
         const url = m.adjuntos.find((u) => AUDIO.test(u));
         if (!url || m.texto.trim()) return m;
         try {
-          const r = await this.transcripcion.transcribirUrl(corredoraId, url);
+          const r = await this.transcripcion.transcribirUrl(corredoraId, url, 'whatsapp-cliente');
           return r.texto ? { ...m, texto: `🎙️ ${r.texto}`, adjuntos: m.adjuntos.filter((u) => u !== url) } : m;
         } catch (e) {
           this.log.warn(`audio del cliente sin transcribir: ${(e as Error).message}`);

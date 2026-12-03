@@ -105,12 +105,16 @@ const firmantes = [
     const fila = await db.conexion.findFirst({ where: { corredoraId: co.id, proveedor: 'portalfirma_api' } });
     ok(fila.estado === 'activa' && fila.accesoCif && !fila.accesoCif.includes('clave-pf') && !JSON.stringify(fila.datos).includes('clave-pf'), 'en la base queda cifrado');
 
+    // su usuario en Portalfirma (lo asigna soporte en asset-admin › usuario › Integraciones)
+    const PF_USER = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    await db.conexion.create({ data: { corredoraId: co.id, usuarioId: cor.id, dueno: cor.id, proveedor: 'portalfirma_api', tipo: 'clave', estado: 'activa', datos: { userId: PF_USER } } });
     // ---- enviar a firmar (por defecto: página de firmas)
     const antesTokens = pedidosToken;
     r = await req('POST', '/firmas-envio/pdf', { pdf: PDF, nombre: 'Orden de visita.pdf', firmantes, tramite: 'none' }, tC);
     ok(r.s === 201 && r.j.operacion === OP && r.j.processId && r.j.paginaFirmas === true, 'envía a firmar y devuelve el número de operación (sale del detalle del proceso) y que usó la página de firmas');
     const e1 = envios.at(-1);
     ok(e1.addSignaturePage === true && e1.withProtocolization === false && Buffer.from(e1.document, 'base64').toString().startsWith('%PDF'), 'Portalfirma recibe el PDF en base64, con página de firmas y sin legalización');
+    ok(e1.userId === PF_USER && new RegExp('/v1/portalfirma/eventos/' + co.id + '\\.[A-Za-z0-9_-]{32}$').test(e1.callbackUrl) && !('documentName' in e1) && !('userEmail' in e1), 'va el usuario de Portalfirma asignado a quien envía (userId) y la callbackUrl firmada de la corredora (sin nombre del documento: lo guarda Asset)');
     const f1 = e1.signatories[0]; const f2 = e1.signatories[1];
     ok(f1.signatory.name === 'Ana María' && f1.signatory.paternalLastName === 'Visitante' && f1.signatory.maternalLastName === 'Rojas' && f1.signatory.rut === '11.111.111-1' && f1.signatory.phone === '+56911112222', 'el nombre completo se parte en nombre y apellidos');
     ok(f2.signatory.name === 'Bruno' && f2.signatory.paternalLastName === 'Soto' && f2.signatory.maternalLastName === '-' && !('phone' in f2.signatory), 'con un solo apellido, el materno va «-» y sin celular no se manda');
@@ -128,6 +132,8 @@ const firmantes = [
     ok(r.s === 201 && e2b.addSignaturePage === true && e2b.signatories[0].signature.pageNumber === 2 && e2b.signatories[0].signature.xCoordinate === 50 && e2b.signatories[1].signature.xCoordinate === 300, 'con «página de firma extra» se piden las dos cosas: las firmas ubicadas y la página al final');
     ok(pedidosToken === antesTokens, 'los dos envíos reutilizaron el token que se pidió al guardar las credenciales (no se pidió otro)');
 
+    // la app registra lo que envió (PUT /firmas): así el detalle es de quien lo envió (cada corredor ve solo sus documentos)
+    ok((await req('PUT', `/firmas/op${OP}`, { operacion: OP, plantilla: 'Mandato', estado: 'en_firma', propIds: [], negocioId: null, fecha: new Date().toISOString(), firmantes: [] }, tC)).s === 200, 'la app registra la operación que envió el corredor');
     // ---- un token vencido se renueva solo
     tokenVigente = 'tok-2';
     r = await req('GET', `/portalfirma-api/operacion/${OP}`, null, tC);
@@ -136,7 +142,9 @@ const firmantes = [
     ok(r.s === 400, 'un número de operación que no es número se rechaza');
 
     // ---- «Mis operaciones»: todas las de la empresa con getAll (fechas YYYYMMDD en la ruta)
-    r = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tC);
+    const deCor = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tC);
+    ok(deCor.s === 200 && deCor.j.filas.length === 1 && deCor.j.filas[0].operation === OP, 'el corredor ve solo las operaciones que envió él');
+    r = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tA);
     ok(r.s === 200 && r.j.listo === true && r.j.filas.length === 3 && r.j.filas[0].operation === OP + 2 && r.j.filas[0].sinEnviar === true && r.j.filas[1].operation === OP + 1 && r.j.filas[1].creado.startsWith('2026-10-01') && r.j.filas[2].operation === OP && r.j.filas[2].contractId === 'a0000000-0000-4000-8000-000000000001' && r.j.filas[2].firmantes === 2 && r.j.filas[2].sinEnviar === false, 'lista todas las operaciones de la empresa (getAll): las filas salen de processSent y processNotSent (total viene vacío), con operación, proceso, fecha y firmantes');
     ok(getAllPedidos.at(-1) === '/api/document/getAll/20260101/20261120', 'las fechas van a Portalfirma como AAAAMMDD, sin guiones');
     getAllListo = false;
@@ -145,12 +153,16 @@ const firmantes = [
     getAllListo = true;
     // la forma nueva de getAll (POST, por etapa, paginada): trae el nombre y los firmantes de cada operación; filtra por fecha de creación
     getAllNuevo = true;
-    r = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tC);
+    r = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tA);
     const ops = (r.j.filas || []).map((x) => x.operation).sort((x, y) => y - x);
     ok(r.s === 200 && r.j.listo === true && ops.join() === [OP + 5, OP + 4, OP + 3, OP + 2].join(), 'getAll nuevo: junta las etapas y las páginas, y deja fuera lo anterior al rango (' + ops.join(',') + ')');
     const fA = r.j.filas.find((x) => x.operation === OP + 5);
     ok(fA && fA.nombre === 'Contrato A' && fA.firmantes === 2 && fA.firmaron === 1 && fA.estado === 'process' && fA.actualizado.startsWith('2026-11-18'), 'cada fila trae el nombre del documento, los firmantes y cuántos firmaron (sin pedir el detalle)');
     ok(getAllNuevoPedidos.some((x) => x.stage === 'process' && x.page === 2 && x.pageSize === 100) && getAllNuevoPedidos.every((x) => x.pageSize <= 100), 'pide de a 100 y recorre todas las páginas de cada etapa');
+    ok(getAllNuevoPedidos.every((x) => !('userId' in x)), 'el administrador pide getAll sin userId (toda la cuenta)');
+    getAllNuevoPedidos.length = 0;
+    r = await req('GET', '/portalfirma-api/operaciones?desde=2026-01-01&hasta=2026-11-20', null, tC);
+    ok(r.s === 200 && getAllNuevoPedidos.length && getAllNuevoPedidos.every((x) => x.userId === PF_USER) && r.j.filas.length === 4, 'el corredor pide getAll con su userId: Portalfirma filtra y Asset muestra lo que devuelve');
     getAllNuevo = false;
     ok((await req('GET', '/portalfirma-api/operaciones?desde=01-01-2026&hasta=2026-11-20', null, tC)).s === 400, 'una fecha que no es AAAA-MM-DD se rechaza');
     // ---- «Mis operaciones» por teléfono (respaldo)
@@ -216,7 +228,7 @@ const firmantes = [
     srv.closeAllConnections(); srv.close();
     if (co) {
       const w = { where: { corredoraId: co.id } };
-      for (const m of ['conexion', 'registro', 'actividad', 'sesion']) await db[m].deleteMany(m === 'sesion' ? { where: { usuario: { corredoraId: co.id } } } : w).catch(() => null);
+      for (const m of ['firma', 'conexion', 'registro', 'actividad', 'sesion']) await db[m].deleteMany(m === 'sesion' ? { where: { usuario: { corredoraId: co.id } } } : w).catch(() => null);
       await db.usuario.deleteMany(w).catch(() => null); await db.corredora.delete({ where: { id: co.id } }).catch(() => null);
     }
     await db.$disconnect();

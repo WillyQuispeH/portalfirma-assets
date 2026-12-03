@@ -110,14 +110,14 @@ function crear({ inmo, negocios, abrir, reservas }) {
       if (simulada()) return { ok: true, pdf: PDF_MINIMO, archivo: 'Acta de entrega (simulada).pdf', firmantes: [] };
       return revisar(await api('POST', '/actas-entrega/vista-previa', { negocioId: String(negocioId) }, ESPERA));
     },
-    async entregaEnviar({ negocioId }) {
+    async entregaEnviar({ negocioId, pdf }) {
       if (simulada()) {
         const n = negocios.ver(negocioId); const op = 930000 + Math.floor(Math.random() * 9999);
         negocios.vincularFirma(negocioId, 'entrega_acta', op);
         inmo.agregarFirma({ operacion: op, plantilla: 'Acta de entrega e inventario nº 1', origen: 'asset', fecha: new Date().toISOString(), estado: 'en_firma', firmantes: [{ nombre: n.cliente?.nombre, rut: n.cliente?.rut, rol: 'Arrendatario', personaId: n.cliente?.id }], negocioId }, [n.prop?.id], `Acta de entrega enviada a firmar (operación ${op})`);
         return { ok: true, enviada: true, operacion: op, numero: 1, indicacion: 'Acta simulada (pruebas).', simulada: true };
       }
-      const r = revisar(await api('POST', '/actas-entrega/enviar', { negocioId: String(negocioId) }, ESPERA));
+      const r = revisar(await api('POST', '/actas-entrega/enviar', { negocioId: String(negocioId), ...(pdf ? { pdf } : {}) }, ESPERA));
       try { await inmo.sincronizar(); } catch { /* se trae en la próxima sincronización */ }
       return r;
     },

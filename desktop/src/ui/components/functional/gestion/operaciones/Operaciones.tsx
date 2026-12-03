@@ -142,7 +142,7 @@ function Detalle({ d, items, alRefrescar }: { d: IDetalleOperacion; items: IOper
 }
 
 export default function Operaciones({ sel: selInicial }: { sel?: number | null }) {
-  const { items, lastSync, fuente, motivoFuente, cuenta, filtro, q, sel, detalle, errorDetalle, sincronizando, operacionesGetAll, operacionesSincronizar, operacionesCompletar, operacionElegir, operacionesSetFiltro, operacionesSetCuenta } = useOperacion();
+  const { items, lastSync, fuente, motivoFuente, cuenta, filtro, q, sel, detalle, errorDetalle, sincronizando, operacionesGetAll, operacionesSincronizar, operacionElegir, operacionesSetFiltro, operacionesSetCuenta } = useOperacion();
   const [listo, setListo] = useState(items.length > 0);   // con la lista de la vez anterior ya se ve al entrar (se actualiza enseguida)
   const [sinApi, setSinApi] = useState(false);   // la corredora no ha ingresado las credenciales de la API de Portalfirma
 
@@ -150,7 +150,6 @@ export default function Operaciones({ sel: selInicial }: { sel?: number | null }
     const r = await operacionesSincronizar(callado);
     if (r.sinTelefono) return pedirTelefonoOperaciones();
     if (r.error) toast(r.error, 5000); else if (r.mensaje) toast(r.mensaje);
-    operacionesCompletar(vista);
   };
 
   useEffect(() => {
@@ -165,7 +164,7 @@ export default function Operaciones({ sel: selInicial }: { sel?: number | null }
       setListo(true);
       await operacionesGetAll();
       if (desmontado) return;
-      const ult = ultimaSincronizacion(); if (!ult || Date.now() - new Date(ult).getTime() > 5 * 60000) sincronizar(true); else operacionesCompletar(vista);
+      const ult = ultimaSincronizacion(); if (!ult || Date.now() - new Date(ult).getTime() > 5 * 60000) sincronizar(true);
       if (selInicial) operacionElegir(selInicial);
       reloj = setInterval(() => { if (vista()) sincronizar(true); }, 5 * 60000);
     })();

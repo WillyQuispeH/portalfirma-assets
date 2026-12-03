@@ -87,7 +87,7 @@ contextBridge.exposeInMainWorld('pf', {
   mlRevisar: (id, op, o) => inv('ml:revisar', id, op, o),
   mlPublicar: (id, op, o) => inv('ml:publicar', id, op, o),
   mlActualizar: (id, op) => inv('ml:actualizar', id, op),
-  mlEstadoAviso: (id, op, st) => inv('ml:estadoAviso', id, op, st),
+  mlEstadoAviso: (id, op, st) => inv('ml:estadoAviso', id, op, st), mlAprobar: (id, op, accion) => inv('ml:aprobar', id, op, accion), mlRechazar: (id, op, accion) => inv('ml:rechazar', id, op, accion),
   mlSincronizar: () => inv('ml:sincronizar'),
   mlExistentes: () => inv('ml:existentes'),
   mlVincular: (l) => inv('ml:vincular', l),

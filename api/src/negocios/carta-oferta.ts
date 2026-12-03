@@ -16,7 +16,7 @@ import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { buscarVisible } from '../comun/asignados';
 import { ActividadService } from '../comun/actividad.service';
 import { PdfService } from '../documentos/pdf.service';
-import { EnvioFirmaService, respuestaEnvio } from '../documentos/envio-firma';
+import { EnvioFirmaService, respuestaEnvio, pdfPropio, pdfPropioEsquema } from '../documentos/envio-firma';
 import { llenar } from '../documentos/plantilla';
 import { hoy } from '../whatsapp/comun';
 import { describir, dominioDe, perfilDe, unir } from '../documentos/comparecientes';
@@ -197,7 +197,16 @@ export class CartaOfertaService {
           texto: duenos.length ? unir(duenos.map((d) => describir(d.persona))) : propietario,
           // una línea por propietario para la tarjeta (sin repetir el nombre, igual que la del oferente)
           lineas: duenos
-            .map((d) => [d.persona.rutFormato || d.persona.rut ? `RUT ${d.persona.rutFormato || d.persona.rut}` : '', perfilDe(d.persona), d.persona.direccion ?? '', d.persona.email ?? ''].filter(Boolean).join(' · '))
+            .map((d) =>
+              [
+                d.persona.rutFormato || d.persona.rut ? `RUT ${d.persona.rutFormato || d.persona.rut}` : '',
+                perfilDe(d.persona),
+                d.persona.direccion ?? '',
+                d.persona.email ?? '',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            )
             .map((texto) => ({ texto })),
         },
         propietario,
@@ -269,13 +278,18 @@ export class CartaOfertaService {
   }
 
   /** genera el PDF, lo envía a firmar (cobra del saldo de Portalfirma) y lo registra */
-  async enviar(u: UsuarioToken, negocioId: string, conPropietario = false): Promise<Record<string, unknown>> {
+  async enviar(
+    u: UsuarioToken,
+    negocioId: string,
+    conPropietario = false,
+    propio?: Buffer,
+  ): Promise<Record<string, unknown>> {
     const x = await this.armar(u, negocioId, conPropietario);
     if ('error' in x) return { error: x.error };
     const numero = await this.tomarNumero(u.corredoraId);
-    const bytes = await this.pdfs.pdf(
-      llenar(await this.plantillasDoc.html(u.corredoraId, 'carta-oferta'), x.vars(numero)),
-    );
+    const bytes =
+      propio ??
+      (await this.pdfs.pdf(llenar(await this.plantillasDoc.html(u.corredoraId, 'carta-oferta'), x.vars(numero))));
     const r = await this.envio.enviar({
       plantilla: 'carta-oferta',
       corredoraId: u.corredoraId,
@@ -317,7 +331,7 @@ export class CartaOfertaService {
             email: f.email,
             telefono: f.telefono,
             firmo: false,
-          })) as Prisma.InputJsonValue,
+          })),
           datos: { formato: 'carta_oferta', hito: 'carta', numero, tipoFirma: r.tipoFirma, tramite: r.tramite },
         },
         update: {},
@@ -384,6 +398,8 @@ const pedidoEsquema = z.object({
   negocioId: z.string().trim().min(1).max(80),
   /** también firma el propietario (acepta la carta). En venta siempre firma; en arriendo es opcional */
   conPropietario: z.boolean().optional(),
+  /** el PDF propio del corredor, en vez del que arma Asset */
+  pdf: pdfPropioEsquema,
 });
 
 @Controller('cartas-oferta')
@@ -399,6 +415,6 @@ export class CartaOfertaController {
   @Post('enviar')
   @HttpCode(200)
   enviar(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(pedidoEsquema)) b: z.infer<typeof pedidoEsquema>) {
-    return this.s.enviar(u, b.negocioId, b.conPropietario === true);
+    return this.s.enviar(u, b.negocioId, b.conPropietario === true, pdfPropio(b.pdf));
   }
 }

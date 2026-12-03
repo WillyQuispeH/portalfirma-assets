@@ -154,7 +154,7 @@ async function cartaOferta(negocioId, despues) {
         return { pdf: r.pdf || '' };
       },
       // si falla, la ventana muestra el error y sigue abierta
-      alConfirmar: async (op) => { const r = await api('cartaEnviar', { negocioId, conPropietario: op?.conPropietario === true }); closeModal(); toast(`Carta oferta nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
+      alConfirmar: async (op) => { const r = await api('cartaEnviar', { negocioId, conPropietario: op?.conPropietario === true, pdf: op?.pdf }); closeModal(); toast(`Carta oferta nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-125', ancho: true });
   }, 'Para enviar la carta oferta, inicia sesión con tu cuenta de Portalfirma.');
 }
@@ -184,7 +184,7 @@ async function mandatoArriendo(propId, despues) {
         try { await cargar(); } catch {}
         return { pdf: (await api('mandatoVistaPrevia', { propiedadId: propId })).pdf || '' };
       },
-      alEnviar: async () => { const r = await api('mandatoEnviar', { propiedadId: propId }); closeModal(); toast('Mandato de arriendo nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
+      alEnviar: async (pdf) => { const r = await api('mandatoEnviar', { propiedadId: propId, pdf }); closeModal(); toast('Mandato de arriendo nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
     }, { clave: 'modal-129', ancho: true });
   }, 'Para armar el mandato, inicia sesión con tu cuenta de Portalfirma.');
 }
@@ -215,7 +215,7 @@ async function mandatoVenta(propId, despues) {
         try { await cargar(); } catch {}
         return { pdf: (await api('mandatoVentaVistaPrevia', { propiedadId: propId })).pdf || '' };
       },
-      alEnviar: async () => { const r = await api('mandatoVentaEnviar', { propiedadId: propId }); closeModal(); toast('Mandato de venta nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
+      alEnviar: async (pdf) => { const r = await api('mandatoVentaEnviar', { propiedadId: propId, pdf }); closeModal(); toast('Mandato de venta nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
     }, { clave: 'modal-131', ancho: true });
   }, 'Para armar el mandato, inicia sesión con tu cuenta de Portalfirma.');
 }
@@ -257,7 +257,7 @@ async function promesaCompraventa(negocioId, despues) {
         return { pdf: r.pdf || '' };
       },
       // si falla, la ventana muestra el error y sigue abierta
-      alEnviar: async () => { const r = await api('promesaEnviar', { negocioId }); closeModal(); toast(`Promesa de compraventa nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
+      alEnviar: async (pdf) => { const r = await api('promesaEnviar', { negocioId, pdf }); closeModal(); toast(`Promesa de compraventa nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-147', ancho: true });
   }, 'Para enviar la promesa de compraventa, inicia sesión con tu cuenta de Portalfirma.');
 }
@@ -357,7 +357,7 @@ async function actaEntrega(negocioId, despues) {
         try { await cargar(); } catch {}
         return { pdf: r.pdf || '', firmantes: r.firmantes };
       },
-      alConfirmar: async () => { const r = await api('entregaEnviar', { negocioId }); closeModal(); toast(`Acta de entrega nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
+      alConfirmar: async (pdf) => { const r = await api('entregaEnviar', { negocioId, pdf }); closeModal(); toast(`Acta de entrega nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-128', ancho: true });
   }, 'Para enviar el acta de entrega, inicia sesión con tu cuenta de Portalfirma.');
 }
@@ -407,7 +407,7 @@ async function escrituraCompraventa(negocioId, despues) {
         return { pdf: r.pdf || '' };
       },
       // si falla, la ventana muestra el error y sigue abierta
-      alEnviar: async () => { const r = await api('escrituraEnviar', { negocioId }); closeModal(); toast(`Borrador de escritura nº ${r.numero} enviado a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
+      alEnviar: async (pdf) => { const r = await api('escrituraEnviar', { negocioId, pdf }); closeModal(); toast(`Borrador de escritura nº ${r.numero} enviado a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-148', ancho: true });
   }, 'Para armar el borrador de escritura, inicia sesión con tu cuenta de Portalfirma.');
 }

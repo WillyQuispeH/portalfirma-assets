@@ -158,12 +158,13 @@ export function IntegracionesContenido() {
           <Fila id="portalfirmaApi" logo={<Logo icono="sign" color="#3346c7" />} nombre="API de Portalfirma"
             detalle={pfApi?.conectado ? `Enviar a firmar, seguir las firmas y bajar el PDF firmado${pfApi.email ? ' · ' + pfApi.email : ''}.` : 'Ingresa la clave «id», el customer_id, el correo y la contraseña del usuario de integración de tu empresa en Portalfirma.'}
             estado={pfApi?.conectado ? 'conectado' : 'sin-conectar'}>
-            {pfApi?.admin ? (pfApi.conectado
+            {/* el permiso sale del rol de la sesión: si el estado no se pudo leer (servidor caído), el administrador igual puede conectar */}
+            {admin || pfApi?.admin ? (pfApi?.conectado
               ? <Boton tamano="sm" variante="fantasma" cargando={ocupadoPa} onClick={() => accionPfApi(svc.pfApiDesconectar, 'API de Portalfirma desconectada.')}>Desconectar</Boton>
               : <Boton tamano="sm" icono="link" onClick={() => setPaAbierto((x) => !x)}>{paAbierto ? 'Cerrar' : 'Conectar'}</Boton>)
               : !pfApi?.conectado && <Boton tamano="sm" icono="link" disabled title="La conecta el administrador de la corredora">Conectar</Boton>}
           </Fila>
-          {paAbierto && pfApi?.admin && !pfApi.conectado && (
+          {paAbierto && (admin || pfApi?.admin) && !pfApi?.conectado && (
             <form className="tw:flex tw:flex-col tw:gap-ui tw:pl-[52px]"
               onSubmit={(e) => { e.preventDefault(); accionPfApi(() => svc.pfApiConectar({ id: pa.id.trim(), customerId: pa.customerId.trim(), email: pa.email.trim(), password: pa.password }), 'API de Portalfirma conectada.'); }}>
               <div className="tw:flex tw:flex-wrap tw:items-end tw:justify-end tw:gap-ui">

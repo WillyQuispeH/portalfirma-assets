@@ -1,6 +1,10 @@
 // Revisión de firmas en el servidor: cada FIRMAS_CADA_SEG (5 min) consulta en Portalfirma, con la sesión de cada
-// corredora, el detalle de lo que está en firma, y deja el resultado en la base para todos (antes lo hacía solo el
+// corredora, el estado de lo que está en firma, y deja el resultado en la base para todos (antes lo hacía solo el
 // equipo de quien envió, y solo mientras estaba abierto).
+//  · Sin pedir el detalle de cada operación: una pasada por POST /document/getAll (por etapa, de a 100) trae el estado y los
+//    firmantes de todas (PortalfirmaApiService.estadosDeOperaciones).
+//  · Además Portalfirma avisa los cambios (callbackUrl de sendToSign → POST /v1/portalfirma/eventos/<token>): cada evento
+//    adelanta la revisión de esa corredora.
 //  · Documentos en firma (tabla firmas): estado, firmantes (quién firmó), legalizado. Si algo cambió, queda en el
 //    historial de sus propiedades y se avisa a quien lo envió (tabla avisos: la app lo muestra y se lo dice por WhatsApp).
 //  · Firmas ligadas a etapas de negocios (negocios.datos.firmas[etapa]): avance, y al quedar firmada, aviso al corredor
@@ -11,9 +15,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment --
    el detalle de Portalfirma es JSON sin tipo (Detalle) y se lee campo a campo */
 import {
+  Body,
   ConflictException,
   Controller,
   HttpCode,
+  NotFoundException,
+  Param,
   Injectable,
   Logger,
   Post,
@@ -24,7 +31,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import type { Firma, Negocio, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
+import { Publico, UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { ActividadService } from '../comun/actividad.service';
 import { AvisosService, type NuevoAviso } from '../avisos/avisos';
 import { AvisoFirmaService } from '../whatsapp/aviso-firma';
@@ -36,7 +43,7 @@ import type { Env } from '../config/env';
 import { igualJson } from '../comun/asignados';
 
 const CADA_DOC_MS = 4 * 60_000;
-const MAX_POR_VUELTA = 100;
+const MAX_POR_VUELTA = 500;
 const FINALES = ['firmado', 'anulado', 'rechazado'];
 
 interface Firmante {
@@ -156,49 +163,53 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
     return p;
   }
 
-  private async detalle(corredoraId: string, op: number): Promise<Detalle> {
-    const d = await this.api.detallePorOperacion(corredoraId, op);
-    if (!d || typeof d !== 'object') throw new Error(`Portalfirma no entregó el detalle de la operación ${op}.`);
-    return d as Detalle;
+  /**
+   * Un evento de Portalfirma (document.stage, document.signatories, document.legalized) de un proceso de la corredora: adelanta su
+   * revisión (si ya hay una en curso, otra al terminar). Solo si la operación es de Asset. Nunca lanza.
+   */
+  async alEvento(corredoraId: string, b: Record<string, unknown>) {
+    try {
+      const op = Number(b?.operation);
+      if (!Number.isFinite(op) || op <= 0) return false;
+      const es =
+        (await this.db.firma.count({ where: { corredoraId, operacion: op, eliminadoEn: null } })) > 0 ||
+        (
+          await this.db.$queryRaw<{ n: number }[]>`
+            SELECT 1 AS n FROM negocios n
+            WHERE n.corredora_id = ${corredoraId}::uuid AND n.eliminado_en IS NULL AND jsonb_typeof(n.datos->'firmas') = 'object'
+              AND EXISTS (SELECT 1 FROM jsonb_each(n.datos->'firmas') e
+                          WHERE jsonb_typeof(e.value) = 'object' AND e.value->>'operacion' = ${String(op)})
+            LIMIT 1`
+        ).length > 0;
+      if (!es) return false;
+      this.log.log(`evento ${String(b.event)} de la operación ${op}`);
+      const p = this.enCurso.get(corredoraId);
+      const otra = () => void this.revisarCorredora(corredoraId, 0).catch((e: Error) => this.log.warn(e.message));
+      if (p) void p.finally(otra);
+      else otra();
+      return true;
+    } catch (e) {
+      this.log.warn(`evento de Portalfirma: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   private async vuelta(corredoraId: string, minimoMs: number) {
     const antes = new Date(Date.now() - minimoMs);
     const cambios: string[] = [];
     let revisadas = 0;
-    // ---- documentos en firma
-    // cuánto se espera para volver a mirar un documento según su edad (un documento abandonado no se consulta cada 5 minutos para siempre):
-    // el de hoy cada `minimoMs`; hasta 7 días, cada hora; hasta 30 días, cada 6 horas; más antiguo, una vez al día
-    const toca = await this.db.$queryRaw<{ id: string }[]>`
-      SELECT id FROM firmas
-      WHERE corredora_id = ${corredoraId}::uuid AND eliminado_en IS NULL AND operacion IS NOT NULL
-        AND estado <> ALL(${FINALES}::text[])
-        AND (revisado_en IS NULL OR revisado_en < now() - CASE
-          WHEN enviado_en > now() - interval '1 day' THEN (${Math.round(minimoMs / 1000)} * interval '1 second')
-          WHEN enviado_en > now() - interval '7 days' THEN GREATEST(interval '1 hour', ${Math.round(minimoMs / 1000)} * interval '1 second')
-          WHEN enviado_en > now() - interval '30 days' THEN interval '6 hours'
-          ELSE interval '24 hours' END)
-      ORDER BY revisado_en ASC NULLS FIRST
-      LIMIT ${MAX_POR_VUELTA}`;
-    const firmas = toca.length
-      ? await this.db.firma.findMany({ where: { id: { in: toca.map((x) => x.id) } }, orderBy: { revisadoEn: { sort: 'asc', nulls: 'first' } } })
-      : [];
-    for (const f of firmas) {
-      let d: Detalle;
-      try {
-        d = await this.detalle(corredoraId, f.operacion as number);
-      } catch (e) {
-        if (e instanceof ConflictException) throw e; // sin sesión: no sigue con esta corredora
-        this.log.warn((e as Error).message);
-        // se reintenta en la próxima vuelta (no en cada pedido de «revisar ahora»)
-        await this.db.$executeRaw`UPDATE firmas SET revisado_en = now() WHERE id = ${f.id}`;
-        continue;
-      }
-      revisadas++;
-      const c = await this.aplicarFirma(f, d);
-      cambios.push(...c);
-    }
-    // ---- firmas de las etapas de los negocios
+    // ---- lo que hay que mirar: documentos en firma y firmas de etapas de negocios sin terminar
+    const firmas = await this.db.firma.findMany({
+      where: {
+        corredoraId,
+        eliminadoEn: null,
+        operacion: { not: null },
+        estado: { notIn: FINALES },
+        OR: [{ revisadoEn: null }, { revisadoEn: { lt: antes } }],
+      },
+      orderBy: { revisadoEn: { sort: 'asc', nulls: 'first' } },
+      take: MAX_POR_VUELTA,
+    });
     const ids = await this.db.$queryRaw<{ id: string }[]>`
       SELECT n.id FROM negocios n
       WHERE n.corredora_id = ${corredoraId}::uuid AND n.estado = 'abierto' AND n.eliminado_en IS NULL
@@ -208,13 +219,58 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
                       AND coalesce(e.value->>'estado', '') <> 'firmado'
                       AND coalesce(e.value->>'revisado', '') < ${antes.toISOString()})
       LIMIT ${MAX_POR_VUELTA}`;
-    for (const { id } of ids) {
-      const n = await this.db.negocio.findUnique({ where: { id } });
-      if (n) {
-        const r = await this.aplicarNegocio(n, antes);
-        revisadas += r.revisadas;
-        cambios.push(...r.cambios);
+    const negocios = ids.length ? await this.db.negocio.findMany({ where: { id: { in: ids.map((x) => x.id) } } }) : [];
+    const ops = [
+      ...firmas.map((f) => f.operacion as number),
+      ...negocios.flatMap((n) =>
+        Object.values(((n.datos as Record<string, unknown>)?.firmas as Record<string, FirmaNegocio>) ?? {})
+          .map((f) => Number(f?.operacion))
+          .filter((x) => x > 0),
+      ),
+    ];
+    if (!ops.length) return { revisadas, cambios };
+    // ---- una sola pasada por el listado de Portalfirma (getAll), sin pedir el detalle de cada operación
+    // lo que envió un usuario con credenciales propias de Portalfirma se busca con las suyas; lo demás (y lo que no aparezca ahí),
+    // con las de la corredora
+    const propios = await this.api.usuariosConCredenciales(corredoraId);
+    const estados = new Map<number, Detalle>();
+    const porUsuario = new Map<string, number[]>();
+    for (const f of firmas)
+      if (f.enviadoPorId && propios.has(f.enviadoPorId))
+        porUsuario.set(f.enviadoPorId, [...(porUsuario.get(f.enviadoPorId) ?? []), f.operacion as number]);
+    for (const [usuarioId, l] of porUsuario) {
+      const m = await this.api
+        .estadosDeOperaciones({ corredoraId, usuarioId }, l)
+        .catch(
+          (e: Error) => (
+            this.log.warn(`credenciales propias de ${usuarioId}: ${e.message}`),
+            new Map<number, Detalle>()
+          ),
+        );
+      for (const [op, d] of m) estados.set(op, d);
+    }
+    const resto = [...new Set(ops)].filter((op) => !estados.has(op));
+    if (resto.length)
+      try {
+        for (const [op, d] of await this.api.estadosDeOperaciones(corredoraId, resto)) estados.set(op, d);
+      } catch (e) {
+        if (!estados.size) throw e; // sin sesión de la corredora y nada con credenciales propias: 409 como siempre
+        this.log.warn(`corredora ${corredoraId}: ${(e as Error).message}`);
       }
+    for (const f of firmas) {
+      const d = estados.get(f.operacion as number);
+      if (!d) {
+        // no apareció en el listado: se mira en la próxima vuelta
+        await this.db.$executeRaw`UPDATE firmas SET revisado_en = now() WHERE id = ${f.id}`;
+        continue;
+      }
+      revisadas++;
+      cambios.push(...(await this.aplicarFirma(f, d)));
+    }
+    for (const n of negocios) {
+      const r = await this.aplicarNegocio(n, antes, estados);
+      revisadas += r.revisadas;
+      cambios.push(...r.cambios);
     }
     return { revisadas, cambios };
   }
@@ -226,11 +282,19 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
   private async copiarFirmadoADrive(f: Firma, d: Detalle) {
     try {
       // el detalle de Portalfirma trae el contrato como processId (con ese id el servicio de archivos entrega el PDF firmado)
-      const contrato = String((d.processId as string) || (d.contractId as string) || (d.contract_id as string) || ((d.contract as Detalle | undefined)?.id as string) || '');
+      const contrato = String(
+        (d.processId as string) ||
+          (d.contractId as string) ||
+          (d.contract_id as string) ||
+          ((d.contract as Detalle | undefined)?.id as string) ||
+          '',
+      );
       if (!contrato) return;
       const pdf = await this.pf.archivoDeCorredora(f.corredoraId, contrato);
       const bytes = Buffer.from(pdf.base64, 'base64');
-      const prop = f.propiedadIds[0] ? await this.db.propiedad.findUnique({ where: { id: f.propiedadIds[0] }, select: { codigo: true } }) : null;
+      const prop = f.propiedadIds[0]
+        ? await this.db.propiedad.findUnique({ where: { id: f.propiedadIds[0] }, select: { codigo: true } })
+        : null;
       const nombre = `${f.documento} (firmado)${prop ? ` - ${prop.codigo}` : ''}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
       await this.google.subirDocumento({
         corredoraId: f.corredoraId,
@@ -240,7 +304,9 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
         ref: { tipo: tipoDeDocumento(f.documento), propiedadId: f.propiedadIds[0] ?? null, negocioId: f.negocioId },
       });
     } catch (e) {
-      this.log.warn(`drive: no pude copiar el documento firmado de la operación ${f.operacion}: ${(e as Error).message}`);
+      this.log.warn(
+        `drive: no pude copiar el documento firmado de la operación ${f.operacion}: ${(e as Error).message}`,
+      );
     }
   }
 
@@ -257,15 +323,16 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
     if (x.estado === 'firmado' && f.estado !== 'firmado') cambios.push(`«${doc}» quedó firmado por todos`);
     if (x.legalizado && !f.legalizado) cambios.push(`«${doc}» quedó legalizado`);
     const firmantes = x.firmantes.map((s) => {
-      const p = previos.find((y) => y.rut && rutLimpio(y.rut) === rutLimpio(s.rut)) || {};
+      const p: Firmante = previos.find((y) => y.rut && rutLimpio(y.rut) === rutLimpio(s.rut)) || {};
       return {
         ...p,
         nombre: s.nombre || p.nombre,
-        rut: s.rut ? fmtRut(s.rut) : '',
+        rut: s.rut ? fmtRut(s.rut) : p.rut || '',
         rol: s.calidad || p.rol || '',
         firmo: s.firmo,
-        email: s.email,
-        telefono: s.telefono,
+        // el listado de Portalfirma (getAll) no trae correo ni celular: quedan los que guardó Asset
+        email: s.email || p.email || '',
+        telefono: s.telefono || p.telefono || '',
       };
     });
     const ahora = new Date();
@@ -311,7 +378,7 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
         datos: { operacion: f.operacion, propiedadIds: f.propiedadIds, negocioId: f.negocioId },
       });
     // además, por WhatsApp a quien lo envió (sin esperar y sin que un fallo frene la revisión)
-    const faltan = firmantes.filter((s) => !s.firmo).map((s) => s.nombre || 'un firmante');
+    const faltan = firmantes.filter((s) => !s.firmo).map((s) => String(s.nombre || 'un firmante'));
     void this.avisoFirma
       .avisar({
         corredoraId: f.corredoraId,
@@ -328,7 +395,7 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
     return cambios;
   }
 
-  private async aplicarNegocio(n: Negocio, antes: Date) {
+  private async aplicarNegocio(n: Negocio, antes: Date, estados: Map<number, Detalle>) {
     const datos = { ...((n.datos as Record<string, unknown>) ?? {}) };
     const firmas = { ...((datos.firmas as Record<string, FirmaNegocio>) ?? {}) };
     const avisos: NuevoAviso[] = [];
@@ -340,7 +407,8 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
       if (!f0?.operacion || f0.estado === 'firmado' || String(f0.revisado || '') >= antes.toISOString()) continue;
       const f: FirmaNegocio = { ...f0 };
       try {
-        const d = await this.detalle(n.corredoraId, Number(f.operacion));
+        const d = estados.get(Number(f.operacion));
+        if (!d) throw new Error(`la operación ${f.operacion} no aparece en Portalfirma`);
         revisadas++;
         const sig = (d.signatories as Detalle[]) || [];
         f.firmados = sig.filter((s) => s.signed).length;
@@ -409,6 +477,25 @@ export class FirmasRondaService implements OnModuleInit, OnModuleDestroy {
       n.clienteId ? this.db.persona.findUnique({ where: { id: n.clienteId }, select: { nombre: true } }) : null,
     ]);
     return [p ? p.titulo || p.codigo : 'Sin propiedad', c?.nombre].filter(Boolean).join(' · ');
+  }
+}
+
+/** /v1/portalfirma/eventos/<token> — los avisos de Portalfirma (callbackUrl de sendToSign). Público: lo protege el token firmado */
+@Controller('portalfirma')
+export class PortalfirmaEventosController {
+  constructor(
+    private readonly s: FirmasRondaService,
+    private readonly api: PortalfirmaApiService,
+  ) {}
+
+  @Publico()
+  @Post('eventos/:token')
+  @HttpCode(200)
+  evento(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    const corredoraId = this.api.corredoraDeEventos(token);
+    if (!corredoraId) throw new NotFoundException();
+    void this.s.alEvento(corredoraId, b ?? {});
+    return { ok: true };
   }
 }
 

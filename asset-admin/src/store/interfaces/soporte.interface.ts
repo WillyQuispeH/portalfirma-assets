@@ -242,3 +242,18 @@ export interface IIaCorredora {
   claves: (IIaCifras & { clave: string | null })[];
   porDia: (IIaCifras & { dia: string })[];
 }
+
+/** las integraciones de un usuario (GET /soporte/usuario-integraciones) */
+export interface IIntegracionesUsuario {
+  usuario: { id: string; nombre: string; telefono: string };
+  portalfirma: {
+    corredoraConectada: boolean;
+    /** su usuario (UUID) en la cuenta de Portalfirma: va como userId en sendToSign y getAll */
+    userId: string | null;
+    /** credenciales propias (si no, usa las de la corredora) */
+    propias: { customerId: string; email: string; conectadoEn: string | null } | null;
+  };
+  whatsapp: { telefono: string | null; activo: boolean; vinculadoEn: string | null; codigoPendiente: string | null } | null;
+  conexiones: { proveedor: string; nombre: string; estado: string; cuenta: string | null; conectadoEn: string; error: string | null }[];
+}
+export interface ICredencialesPortalfirma { id: string; customerId: string; email: string; password: string }

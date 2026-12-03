@@ -27,6 +27,9 @@ export const propiedadService = {
   // PDF creado en Asset (documentos en firma)
   pdfAbrir: (ruta: string) => api<unknown>('dgAbrir', ruta),
   // aviso en Portal Inmobiliario
-  avisoEstado: (id: string, op: TOperacion, estado: string) => api<unknown>('mlEstadoAviso', id, op, estado),
-  avisoActualizar: (id: string, op: TOperacion) => api<unknown>('mlActualizar', id, op),
+  avisoEstado: (id: string, op: TOperacion, estado: string) => api<{ pendiente?: boolean } | null>('mlEstadoAviso', id, op, estado),
+  avisoActualizar: (id: string, op: TOperacion) => api<{ pendiente?: boolean } | null>('mlActualizar', id, op),
+  // lo que pidió un corredor: el administrador lo aprueba (hace la acción) o lo rechaza
+  avisoAprobar: (id: string, op: TOperacion, accion: string) => api<{ pendiente?: boolean } | null>('mlAprobar', id, op, accion),
+  avisoRechazar: (id: string, op: TOperacion, accion: string) => api<unknown>('mlRechazar', id, op, accion),
 };

@@ -8,7 +8,18 @@
 //  · POST /soporte/wa/fallos/:id/reintentar              { corredoraId } las repite y el asistente sigue la conversación como si nada;
 //  · POST /soporte/wa/fallos/:id/descartar               { corredoraId } las da por atendidas;
 //  · POST /soporte/wa/pausa                              pausa o reanuda al asistente en un número (la única acción: se deshace sola).
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Logger, Param, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Injectable,
+  Logger,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -35,7 +46,8 @@ const pausaB = z.object({
 });
 
 type Msg = { role: string; content: string };
-const mensajesDe = (j: unknown): Msg[] => (Array.isArray(j) ? (j as Msg[]).filter((m) => m && typeof m.content === 'string') : []);
+const mensajesDe = (j: unknown): Msg[] =>
+  Array.isArray(j) ? (j as Msg[]).filter((m) => m && typeof m.content === 'string') : [];
 
 @Injectable()
 export class SoporteWaService {
@@ -44,13 +56,30 @@ export class SoporteWaService {
 
   /** quién es cada número: el lead (lo atiende Sofía) o la persona del CRM (lo atiende Tomás), con sus roles */
   private async identificar(corredoraId: string, tels: string[]) {
-    const quien = new Map<string, { tipo: 'lead' | 'persona'; nombre: string; leadId: string | null; personaId: string | null; roles: string[]; corredor: string }>();
+    const quien = new Map<
+      string,
+      {
+        tipo: 'lead' | 'persona';
+        nombre: string;
+        leadId: string | null;
+        personaId: string | null;
+        roles: string[];
+        corredor: string;
+      }
+    >();
     if (!tels.length) return quien;
     const [leads, personas] = await Promise.all([
       this.db.lead.findMany({
         where: { corredoraId, telefonoNorm: { in: tels }, eliminadoEn: null },
         orderBy: { actualizadoEn: 'asc' },
-        select: { id: true, telefonoNorm: true, datos: true, estado: true, personaId: true, corredor: { select: { nombre: true } } },
+        select: {
+          id: true,
+          telefonoNorm: true,
+          datos: true,
+          estado: true,
+          personaId: true,
+          corredor: { select: { nombre: true } },
+        },
       }),
       this.db.$queryRaw<{ id: string; nombre: string; tel: string; roles: string[] | null }[]>`
         SELECT p.id::text AS id, p.nombre, right(regexp_replace(p.telefono, '\D', '', 'g'), 9) AS tel,
@@ -59,13 +88,28 @@ export class SoporteWaService {
         WHERE p.corredora_id = ${corredoraId}::uuid AND p.eliminado_en IS NULL AND p.telefono IS NOT NULL
           AND right(regexp_replace(p.telefono, '\D', '', 'g'), 9) = ANY(${tels}::text[])`,
     ]);
-    for (const p of personas) quien.set(p.tel, { tipo: 'persona', nombre: p.nombre, leadId: null, personaId: p.id, roles: p.roles ?? [], corredor: '' });
+    for (const p of personas)
+      quien.set(p.tel, {
+        tipo: 'persona',
+        nombre: p.nombre,
+        leadId: null,
+        personaId: p.id,
+        roles: p.roles ?? [],
+        corredor: '',
+      });
     // si el número es a la vez persona y lead, manda el lead (es lo que lo está atendiendo hoy)
     for (const l of leads) {
       const t = l.telefonoNorm!;
       const d = (l.datos ?? {}) as { nombre?: string };
       const p = quien.get(t);
-      quien.set(t, { tipo: 'lead', nombre: d.nombre || p?.nombre || '', leadId: l.id, personaId: l.personaId ?? p?.personaId ?? null, roles: p?.roles ?? [], corredor: l.corredor?.nombre ?? '' });
+      quien.set(t, {
+        tipo: 'lead',
+        nombre: d.nombre || p?.nombre || '',
+        leadId: l.id,
+        personaId: l.personaId ?? p?.personaId ?? null,
+        roles: p?.roles ?? [],
+        corredor: l.corredor?.nombre ?? '',
+      });
     }
     return quien;
   }
@@ -74,9 +118,23 @@ export class SoporteWaService {
     const ahora = new Date();
     const desde = new Date(ahora.getTime() - 7 * DIA);
     const [vinculos, entrantes, programados, hilos, pausados, fallidos, sinTomar] = await Promise.all([
-      this.db.waVinculo.findMany({ where: { corredoraId }, select: { usuarioId: true, telefono: true, activo: true, codigo: true, senalEn: true, usuario: { select: { nombre: true, activo: true } } } }),
+      this.db.waVinculo.findMany({
+        where: { corredoraId },
+        select: {
+          usuarioId: true,
+          telefono: true,
+          activo: true,
+          codigo: true,
+          senalEn: true,
+          usuario: { select: { nombre: true, activo: true } },
+        },
+      }),
       this.db.waEntrante.count({ where: { corredoraId, tomadoEn: null } }),
-      this.db.waProgramado.groupBy({ by: ['estado'], where: { corredoraId, cuando: { gte: desde } }, _count: { _all: true } }),
+      this.db.waProgramado.groupBy({
+        by: ['estado'],
+        where: { corredoraId, cuando: { gte: desde } },
+        _count: { _all: true },
+      }),
       this.db.waHilo.count({ where: { corredoraId, actualizadoEn: { gte: desde } } }),
       this.db.waHilo.count({ where: { corredoraId, pausaHasta: { gt: ahora } } }),
       this.db.waProgramado.findMany({
@@ -84,9 +142,18 @@ export class SoporteWaService {
         orderBy: { cuando: 'desc' },
         take: 20,
       }),
-      this.db.waEntrante.findMany({ where: { corredoraId, tomadoEn: null, creadoEn: { lt: new Date(ahora.getTime() - 10 * 60_000) } }, orderBy: { creadoEn: 'asc' }, take: 20 }),
+      this.db.waEntrante.findMany({
+        where: { corredoraId, tomadoEn: null, creadoEn: { lt: new Date(ahora.getTime() - 10 * 60_000) } },
+        orderBy: { creadoEn: 'asc' },
+        take: 20,
+      }),
     ]);
-    const nombres = new Map((await this.db.usuario.findMany({ where: { corredoraId }, select: { id: true, nombre: true } })).map((u) => [u.id, u.nombre]));
+    const nombres = new Map(
+      (await this.db.usuario.findMany({ where: { corredoraId }, select: { id: true, nombre: true } })).map((u) => [
+        u.id,
+        u.nombre,
+      ]),
+    );
     const conteo = (e: string) => programados.find((x) => x.estado === e)?._count._all ?? 0;
     return {
       vinculos: {
@@ -95,7 +162,12 @@ export class SoporteWaService {
         pendientes: vinculos.filter((v) => !v.activo && v.codigo).length,
       },
       entrantesSinTomar: entrantes,
-      programados7d: { enviados: conteo('enviado'), fallidos: conteo('fallido'), noEntregados: conteo('no_entregado'), pendientes: conteo('programado') },
+      programados7d: {
+        enviados: conteo('enviado'),
+        fallidos: conteo('fallido'),
+        noEntregados: conteo('no_entregado'),
+        pendientes: conteo('programado'),
+      },
       hilos7d: hilos,
       pausados,
       problemas: {
@@ -107,7 +179,11 @@ export class SoporteWaService {
           telefono: x.telefono,
           nombre: x.nombre,
           texto: x.texto.slice(0, 140),
-          motivo: String(((x.resultado ?? {}) as { error?: string; entrega?: string }).error ?? ((x.resultado ?? {}) as { entrega?: string }).entrega ?? ''),
+          motivo: String(
+            ((x.resultado ?? {}) as { error?: string; entrega?: string }).error ??
+              ((x.resultado ?? {}) as { entrega?: string }).entrega ??
+              '',
+          ),
         })),
         mensajesSinTomar: sinTomar.map((x) => ({
           id: Number(x.id),
@@ -115,28 +191,58 @@ export class SoporteWaService {
           usuario: nombres.get(x.usuarioId) ?? '',
           texto: String(((x.mensaje ?? {}) as { body?: string }).body ?? '').slice(0, 140),
         })),
-        vinculosPendientes: vinculos.filter((v) => !v.activo && v.codigo).map((v) => ({ usuarioId: v.usuarioId, usuario: v.usuario.nombre, telefono: v.telefono })),
+        vinculosPendientes: vinculos
+          .filter((v) => !v.activo && v.codigo)
+          .map((v) => ({ usuarioId: v.usuarioId, usuario: v.usuario.nombre, telefono: v.telefono })),
       },
     };
   }
 
   async clientes(corredoraId: string, q: z.infer<typeof clientesQ>) {
     const ahora = new Date();
-    const donde: Prisma.WaHiloWhereInput = { corredoraId, ...(q.filtro === 'pausados' ? { pausaHasta: { gt: ahora } } : { OR: [{ ultimo: { not: null } }, { ultEnvio: { not: null } }] }) };
+    const donde: Prisma.WaHiloWhereInput = {
+      corredoraId,
+      ...(q.filtro === 'pausados'
+        ? { pausaHasta: { gt: ahora } }
+        : { OR: [{ ultimo: { not: null } }, { ultEnvio: { not: null } }] }),
+    };
     const texto = q.q ?? '';
     const digitos = texto.replace(/\D/g, '');
     if (digitos.length >= 3) donde.telefonoNorm = { contains: digitos.slice(-9) };
     else if (texto.length >= 2) {
       // por nombre: se buscan primero los números de leads y personas que se llaman así
       const [ls, ps] = await Promise.all([
-        this.db.lead.findMany({ where: { corredoraId, eliminadoEn: null, telefonoNorm: { not: null }, datos: { path: ['nombre'], string_contains: texto } }, select: { telefonoNorm: true }, take: 100 }),
-        this.db.persona.findMany({ where: { corredoraId, eliminadoEn: null, telefono: { not: null }, nombre: { contains: texto, mode: 'insensitive' } }, select: { telefono: true }, take: 100 }),
+        this.db.lead.findMany({
+          where: {
+            corredoraId,
+            eliminadoEn: null,
+            telefonoNorm: { not: null },
+            datos: { path: ['nombre'], string_contains: texto },
+          },
+          select: { telefonoNorm: true },
+          take: 100,
+        }),
+        this.db.persona.findMany({
+          where: {
+            corredoraId,
+            eliminadoEn: null,
+            telefono: { not: null },
+            nombre: { contains: texto, mode: 'insensitive' },
+          },
+          select: { telefono: true },
+          take: 100,
+        }),
       ]);
-      const tels = [...ls.map((l) => l.telefonoNorm), ...ps.map((p) => telNorm(p.telefono))].filter((t): t is string => !!t);
+      const tels = [...ls.map((l) => l.telefonoNorm), ...ps.map((p) => telNorm(p.telefono))].filter(
+        (t): t is string => !!t,
+      );
       donde.telefonoNorm = { in: tels.length ? tels : ['sin-resultados'] };
     }
     const hilos = await this.db.waHilo.findMany({ where: donde, orderBy: { actualizadoEn: 'desc' }, take: 200 });
-    const quien = await this.identificar(corredoraId, hilos.map((h) => h.telefonoNorm));
+    const quien = await this.identificar(
+      corredoraId,
+      hilos.map((h) => h.telefonoNorm),
+    );
     return hilos.map((h) => {
       const ms = mensajesDe(h.mensajes);
       const ult = ms.at(-1);
@@ -163,10 +269,19 @@ export class SoporteWaService {
     const [hilo, id, programados] = await Promise.all([
       this.db.waHilo.findUnique({ where: { corredoraId_telefonoNorm: { corredoraId, telefonoNorm: telefono } } }),
       this.identificar(corredoraId, [telefono]).then((m) => m.get(telefono) ?? null),
-      this.db.waProgramado.findMany({ where: { corredoraId, telefono: { endsWith: telefono } }, orderBy: { cuando: 'desc' }, take: 20 }),
+      this.db.waProgramado.findMany({
+        where: { corredoraId, telefono: { endsWith: telefono } },
+        orderBy: { cuando: 'desc' },
+        take: 20,
+      }),
     ]);
     const lead = id?.leadId
-      ? await this.db.leadMensaje.findMany({ where: { leadId: id.leadId }, orderBy: { id: 'desc' }, take: 200, select: { fecha: true, de: true, autor: true, texto: true, tipo: true } })
+      ? await this.db.leadMensaje.findMany({
+          where: { leadId: id.leadId },
+          orderBy: { id: 'desc' },
+          take: 200,
+          select: { fecha: true, de: true, autor: true, texto: true, tipo: true },
+        })
       : [];
     return {
       telefono,
@@ -182,8 +297,14 @@ export class SoporteWaService {
       // lo que el asistente tiene presente (las últimas 20 vueltas): con esto responde
       hilo: mensajesDe(hilo?.mensajes),
       // la conversación completa del lead (cliente, corredor y asistente), de la más antigua a la más nueva
-      conversacion: lead.reverse().map((m) => ({ fecha: m.fecha, de: m.de ?? '', autor: m.autor ?? '', texto: m.texto, tipo: m.tipo })),
-      envios: programados.map((p) => ({ cuando: p.cuando.toISOString(), estado: p.estado, texto: p.texto.slice(0, 140) })),
+      conversacion: lead
+        .reverse()
+        .map((m) => ({ fecha: m.fecha, de: m.de ?? '', autor: m.autor ?? '', texto: m.texto, tipo: m.tipo })),
+      envios: programados.map((p) => ({
+        cuando: p.cuando.toISOString(),
+        estado: p.estado,
+        texto: p.texto.slice(0, 140),
+      })),
     };
   }
 
@@ -196,14 +317,19 @@ export class SoporteWaService {
       create: { corredoraId: b.corredoraId, telefonoNorm: t, pausaHasta },
       update: b.accion === 'pausar' ? { pausaHasta } : { pausaHasta: null, visto: new Date() },
     });
-    this.log.warn(`${quien} ${b.accion === 'pausar' ? `pausó ${b.horas} h` : 'reanudó'} al asistente en el número ${t} (corredora ${b.corredoraId})`);
+    this.log.warn(
+      `${quien} ${b.accion === 'pausar' ? `pausó ${b.horas} h` : 'reanudó'} al asistente en el número ${t} (corredora ${b.corredoraId})`,
+    );
     if (b.incidenciaId) {
       await this.db.incidenciaNota
         .create({
           data: {
             incidenciaId: b.incidenciaId,
             autor: quien,
-            texto: b.accion === 'pausar' ? `Pausó al asistente en el número ${t} por ${b.horas} h` : `Reanudó al asistente en el número ${t}`,
+            texto:
+              b.accion === 'pausar'
+                ? `Pausó al asistente en el número ${t} por ${b.horas} h`
+                : `Reanudó al asistente en el número ${t}`,
             sistema: true,
           },
         })
@@ -229,13 +355,21 @@ export class SoporteWaController {
 
   @Post('fallos/:id/reintentar')
   @HttpCode(200)
-  async reintentarFallo(@UsuarioActual() u: UsuarioToken, @Param('id') id: string, @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>) {
+  async reintentarFallo(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id') id: string,
+    @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>,
+  ) {
     return this.fallos.reintentar(b.corredoraId, id, await this.soporte.exigir(u));
   }
 
   @Post('fallos/:id/descartar')
   @HttpCode(200)
-  async descartarFallo(@UsuarioActual() u: UsuarioToken, @Param('id') id: string, @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>) {
+  async descartarFallo(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id') id: string,
+    @Body(new ZodPipe(corredoraQ)) b: z.infer<typeof corredoraQ>,
+  ) {
     return this.fallos.descartar(b.corredoraId, id, await this.soporte.exigir(u));
   }
 

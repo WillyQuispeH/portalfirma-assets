@@ -222,7 +222,7 @@ export class LectorService implements OnModuleInit, OnModuleDestroy {
     const ix = previa?.ultimoMsgId ? todos.findIndex((m) => m.id === previa.ultimoMsgId) : -1;
     // lo llegado desde la última lectura (entrantes y salientes: un saliente que no mandó Asset lo escribió el corredor)
     const recientes = ix >= 0 ? todos.slice(ix + 1) : todos.filter((m) => new Date(m.fecha) >= desde);
-    let nuevos = recientes.filter((m) => m.direccion === 'entrante');
+    const nuevos = recientes.filter((m) => m.direccion === 'entrante');
     const datos = {
       marca: cv.marca,
       ultimoMsgId: todos.at(-1)?.id ?? previa?.ultimoMsgId ?? null,

@@ -101,10 +101,15 @@ export class NegociosService implements OnApplicationBootstrap {
   }
 
   /** el siguiente código de la corredora dentro de una transacción con candado (dos negocios nuevos al mismo tiempo no repiten número) */
-  private async conCodigo<T>(corredoraId: string, fn: (codigo: string, tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  private async conCodigo<T>(
+    corredoraId: string,
+    fn: (codigo: string, tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'negocio-codigo:' + corredoraId}))`;
-      const f = await tx.$queryRaw<{ m: number | null }[]>`SELECT MAX(substring(datos->>'codigo' from 4)::int) AS m FROM negocios WHERE corredora_id = ${corredoraId}::uuid AND datos->>'codigo' ~ '^NG-[0-9]+$'`;
+      const f = await tx.$queryRaw<
+        { m: number | null }[]
+      >`SELECT MAX(substring(datos->>'codigo' from 4)::int) AS m FROM negocios WHERE corredora_id = ${corredoraId}::uuid AND datos->>'codigo' ~ '^NG-[0-9]+$'`;
       return fn(`NG-${String((f[0]?.m ?? 0) + 1).padStart(3, '0')}`, tx);
     });
   }
@@ -148,7 +153,7 @@ export class NegociosService implements OnApplicationBootstrap {
     const codigoPrevio = String((previa?.datos as { codigo?: unknown } | null)?.codigo ?? '');
     const sinCodigo = restoDatos(o, COLUMNAS) as Record<string, unknown>;
     delete sinCodigo.codigo;
-    let datos = (codigoPrevio ? { ...sinCodigo, codigo: codigoPrevio } : sinCodigo) as Prisma.InputJsonValue;
+    const datos = (codigoPrevio ? { ...sinCodigo, codigo: codigoPrevio } : sinCodigo) as Prisma.InputJsonValue;
     const cols = {
       tipo: o.tipo,
       estado: o.estado,
@@ -183,8 +188,12 @@ export class NegociosService implements OnApplicationBootstrap {
     if (!codigoPrevio) {
       const actual = await this.conCodigo(u.corredoraId, async (codigo, tx) => {
         const d = { ...(datos as object), codigo } as Prisma.InputJsonValue;
-        const rr = await tx.negocio.updateMany({ where: { id, version: previa.version }, data: { ...cols, datos: d, version: { increment: 1 } } });
-        if (!rr.count) throw new ConflictException({ message: 'Otra persona cambió el negocio recién.', code: 'VERSION' });
+        const rr = await tx.negocio.updateMany({
+          where: { id, version: previa.version },
+          data: { ...cols, datos: d, version: { increment: 1 } },
+        });
+        if (!rr.count)
+          throw new ConflictException({ message: 'Otra persona cambió el negocio recién.', code: 'VERSION' });
         return tx.negocio.findUnique({ where: { id } });
       });
       return negocioApp(actual!);
@@ -258,7 +267,7 @@ export class NegociosService implements OnApplicationBootstrap {
               clienteId: o.clienteId && ref.personas.has(o.clienteId) ? o.clienteId : null,
               corredorId: o.corredorId && ref.usuarios.has(o.corredorId) ? o.corredorId : esAdmin(u) ? null : u.sub,
               proximaFecha: fechaDe(o),
-              datos: { ...sinCodigo, codigo } as Prisma.InputJsonValue,
+              datos: { ...sinCodigo, codigo },
             },
           ],
         }),

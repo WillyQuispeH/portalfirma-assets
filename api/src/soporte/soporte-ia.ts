@@ -111,7 +111,9 @@ export class SoporteIaService {
     const desde = this.desde(dias);
     const [corredora, usuarios, usos, modelos, claves, dia] = await Promise.all([
       this.db.corredora.findUnique({ where: { id: corredoraId }, select: { id: true, nombre: true } }),
-      this.db.$queryRaw<(Fila & { usuario_id: string | null; nombre: string | null; email: string | null; activo: boolean | null })[]>`
+      this.db.$queryRaw<
+        (Fila & { usuario_id: string | null; nombre: string | null; email: string | null; activo: boolean | null })[]
+      >`
         SELECT i.usuario_id::text AS usuario_id, u.nombre, u.email, u.activo, count(*) AS llamadas,
                coalesce(sum(i.entrada),0) AS entrada, coalesce(sum(i.salida),0) AS salida,
                coalesce(sum(i.cache_lectura),0) AS cache_lectura, coalesce(sum(i.cache_escritura),0) AS cache_escritura

@@ -739,7 +739,7 @@ async function actividadDe(id) {
 const prop = (id) => { const p = P().find((x) => x.id === id); if (!p) throw err('La propiedad ya no existe.'); return p; };
 function siguienteCodigo() {
   const n = P().map((p) => Number(String(p.codigo || '').match(/^PF-(\d+)$/)?.[1] || 0));
-  return 'PF-' + String(Math.max(1000, ...n) + 1);
+  return 'PF-' + String(Math.max(6999, ...n) + 1); // las propiedades creadas en Asset parten en PF-7000
 }
 async function guardarPropiedad(o) {
   const datos = limpiarProp(o);

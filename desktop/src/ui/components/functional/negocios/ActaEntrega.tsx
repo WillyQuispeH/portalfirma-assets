@@ -36,6 +36,7 @@ import { descargarPdf } from '../../../utils/pdf';
 import { PdfCargando } from '../agenda/VisorPdf';
 import PdfConFirmas from '../agenda/PdfConFirmas';
 import { usePdfInicial, type IPdfInicial } from '../agenda/usePdfInicial';
+import { usePdfPropio } from '../agenda/usePdfPropio';
 
 export type TMedidor = 'luz' | 'agua' | 'aguaCaliente' | 'gas' | 'calefaccion';
 export interface IFotoEntrega { clave: string; nombre: string }
@@ -64,7 +65,8 @@ export interface IActaEntregaProps {
   propiedad: { codigo: string; titulo: string; direccion: string };
   firmantes: { nombre: string; rol: string }[];
   alGuardar: (d: IEntregaDatos) => Promise<{ pdf: string; firmantes?: { nombre: string; rol: string }[] }>;
-  alConfirmar: () => Promise<void>;
+  /** con el PDF propio del corredor, si subió uno */
+  alConfirmar: (pdf?: string) => Promise<void>;
 }
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -149,6 +151,7 @@ export function ActaEntrega({ negocioId, pdf: pdf0, pdfPromesa, errorInicial, en
   const { pdf, setPdf, cargando: cargandoPdf, errorCarga, firmantes: firmantesPdf } = usePdfInicial(pdf0, pdfPromesa); const [firmantes, setFirmantes] = useState(firmantes0);
   const [guardando, setGuardando] = useState(false); const [enviando, setEnviando] = useState(false); const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState(errorInicial || '');
+  const propio = usePdfPropio(setError);   // «Subir mi PDF»: se envía el suyo en vez del que arma Asset
   const [tab, setTab] = useState<TPestana>('entrega');
   const [sel, setSel] = useState<number | null>(null);
   const [nuevoEspacio, setNuevoEspacio] = useState('');
@@ -211,7 +214,7 @@ export function ActaEntrega({ negocioId, pdf: pdf0, pdfPromesa, errorInicial, en
     } catch (e) { setError(mensaje(e)); }
     setGuardando(false);
   };
-  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar(); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
+  const enviar = async () => { setEnviando(true); setError(''); try { await alConfirmar(propio.pdf); } catch (e) { setError(mensaje(e)); setEnviando(false); } };
 
   const e = sel != null ? v.inventario[sel] : undefined;
   const sugeridos = ESPACIOS_MODELO.filter((n) => !v.inventario.some((i) => i.espacio.trim().toLowerCase() === n.toLowerCase()));
@@ -366,8 +369,8 @@ export function ActaEntrega({ negocioId, pdf: pdf0, pdfPromesa, errorInicial, en
           <ErrorVentana id="aeErr" texto={error || errorCarga} />
         </div>
 
-        <Card titulo="Vista previa" subtitulo="Así se envía a firmar" relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
-          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{pdf ? <PdfConFirmas pdf={pdf} firmantes={firmantesPdf} plantilla="acta-entrega" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF: completa la fecha y el inventario y guarda.</p>}</div>
+        <Card titulo="Vista previa" subtitulo={propio.nombre ? `Tu PDF: ${propio.nombre}` : 'Así se envía a firmar'} relleno={true} className="tw:min-w-0 tw:lg:sticky tw:lg:top-0">
+          <div className={guardando ? 'tw:opacity-50 tw:transition-opacity' : 'tw:transition-opacity'}>{propio.pdf || pdf ? <PdfConFirmas pdf={propio.pdf || pdf} firmantes={firmantesPdf} plantilla="acta-entrega" /> : cargandoPdf ? <PdfCargando /> : <p className={NOTA}>No se pudo preparar el PDF: completa la fecha y el inventario y guarda.</p>}</div>
         </Card>
       </div>
       <p className={`${NOTA} tw:mt-3`}>Se cobra del saldo de Portalfirma. Cuando firmen ambas partes, la propiedad queda «Arrendada». El texto es un borrador para que lo revise el notario.</p>
@@ -376,7 +379,7 @@ export function ActaEntrega({ negocioId, pdf: pdf0, pdfPromesa, errorInicial, en
       {sucio ? <span className="tw:mr-auto tw:text-xs tw:text-muted">Cambios sin guardar</span> : <span className="tw:mr-auto"><Badge tono="verde" icono="check" ajustar>Todo guardado</Badge></span>}
       <Boton id="aeGuardar" variante="secundario" icono="save" cargando={guardando} disabled={!sucio || enviando || subiendo} onClick={guardar}>Guardar y actualizar PDF</Boton>
       <Boton id="mOk" icono="sign" disabled={cargandoPdf || sucio || invalido || guardando || enviando || subiendo || !pdf} cargando={enviando} onClick={enviar} title={sucio ? 'Guarda los cambios antes de enviar' : undefined}>{enviando ? 'Enviando…' : 'Generar y enviar a firmar'}</Boton>
-      <MenuMas id="aeMas" opciones={[
+      <MenuMas id="aeMas" opciones={[propio.opcion('aePropio', enviando),
         { id: 'aeDescargar', texto: 'Descargar PDF', icono: 'download', disabled: !pdf || guardando, alTocar: () => bajar(pdf, 'Acta de entrega.pdf', setError) },
         { id: 'mCancel', texto: 'Cancelar', icono: 'x', disabled: enviando, alTocar: cerrarModal },
       ]} />

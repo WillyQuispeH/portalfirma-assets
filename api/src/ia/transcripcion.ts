@@ -1,5 +1,6 @@
 // Audio → texto, compartido por el dictado de la app (POST /v1/ia/transcribir) y los audios de WhatsApp que atiende el
-// servidor. Claude no transcribe audio: se usa la transcripción de OpenAI (OPENAI_CLAVE).
+// servidor. Claude no transcribe audio: se usa AssemblyAI (ASSEMBLYAI_CLAVE, modelo assemblyai-stt-3-7) y, si no está o
+// falla, la de OpenAI (OPENAI_CLAVE). Cada llamada queda en ia_consumo («transcripcion:<origen>»).
 //
 // Afinado con audios de prueba y con la voz real del usuario (notas de voz de WhatsApp, 2026-11-10):
 //  · gpt-4o-transcribe es el modelo principal: sobre una nota real de 33 s repetida 16 veces acierta 98 % de los datos
@@ -21,6 +22,22 @@ const MODELO = 'gpt-4o-transcribe';
 const MODELOS_RESPALDO = ['gpt-4o-mini-transcribe', 'whisper-1'];
 const BASE_OPENAI = 'https://api.openai.com/v1';
 const MAX_AUDIO = 25 * 1024 * 1024;
+const BASE_ASSEMBLY = 'https://api.assemblyai.com';
+const MODELO_ASSEMBLY = 'assemblyai-stt-3-7';
+/** términos fijos del negocio para «keyterms_prompt» (máx. 6 palabras cada uno) */
+const TERMINOS_BASE = [
+  'guion',
+  'UF',
+  'RUT',
+  'lucas',
+  'gastos comunes',
+  'orden de visita',
+  'mandato',
+  'promesa',
+  'depto',
+  'metros cuadrados',
+  'Portalfirma',
+];
 const VOCAB_MS = 10 * 60_000;
 
 const BASE =
@@ -28,7 +45,17 @@ const BASE =
   'Habla de propiedades con código PF, departamentos, casas y oficinas, dormitorios, baños, metros cuadrados útiles y totales, ' +
   'precios en UF, pesos y lucas, gastos comunes, RUT, teléfono, visitas, órdenes de visita, mandatos, promesas, negocios y leads.';
 const COMUNAS_BASE = [
-  'Ñuñoa', 'Providencia', 'Las Condes', 'La Reina', 'Lo Barnechea', 'Vitacura', 'Santiago', 'Macul', 'San Miguel', 'Maipú', 'Peñalolén',
+  'Ñuñoa',
+  'Providencia',
+  'Las Condes',
+  'La Reina',
+  'Lo Barnechea',
+  'Vitacura',
+  'Santiago',
+  'Macul',
+  'San Miguel',
+  'Maipú',
+  'Peñalolén',
 ];
 const REGLA = 'Transcribe literalmente lo que se dice, sin agregar datos que no se dijeron.';
 // segunda pasada (solo si el RUT o el teléfono no cuadraron): los números de contacto con letras, que el modelo
@@ -37,12 +64,56 @@ const REGLA_LETRAS = 'Escribe con letras los números de teléfono y los RUT, ta
 
 // ---------------------------------------------------------------- números en palabras (RUT dictado con palabras)
 const UNIDADES: Record<string, number> = {
-  cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
-  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
-  veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
-  veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50,
-  sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300,
-  cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+  cero: 0,
+  un: 1,
+  uno: 1,
+  una: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+  once: 11,
+  doce: 12,
+  trece: 13,
+  catorce: 14,
+  quince: 15,
+  dieciseis: 16,
+  diecisiete: 17,
+  dieciocho: 18,
+  diecinueve: 19,
+  veinte: 20,
+  veintiun: 21,
+  veintiuno: 21,
+  veintidos: 22,
+  veintitres: 23,
+  veinticuatro: 24,
+  veinticinco: 25,
+  veintiseis: 26,
+  veintisiete: 27,
+  veintiocho: 28,
+  veintinueve: 29,
+  treinta: 30,
+  cuarenta: 40,
+  cincuenta: 50,
+  sesenta: 60,
+  setenta: 70,
+  ochenta: 80,
+  noventa: 90,
+  cien: 100,
+  ciento: 100,
+  doscientos: 200,
+  trescientos: 300,
+  cuatrocientos: 400,
+  quinientos: 500,
+  seiscientos: 600,
+  setecientos: 700,
+  ochocientos: 800,
+  novecientos: 900,
 };
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -116,7 +187,19 @@ function distancia(a: string, b: string) {
 }
 
 const DV_PALABRA: Record<string, string> = {
-  cero: '0', uno: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9', k: 'K', ka: 'K', kilo: 'K',
+  cero: '0',
+  uno: '1',
+  dos: '2',
+  tres: '3',
+  cuatro: '4',
+  cinco: '5',
+  seis: '6',
+  siete: '7',
+  ocho: '8',
+  nueve: '9',
+  k: 'K',
+  ka: 'K',
+  kilo: 'K',
 };
 
 /**
@@ -133,30 +216,39 @@ export function normalizarTranscripcion(
   let t = String(entrada || '').trim();
   const avisos = new Set<string>();
 
+  // «guion» mal oído pegado al verificador: «15.432.876-GUIAN9» / «15.432.876 guion 9» → «15.432.876-9»
+  t = t.replace(/(\d{1,2}\.?\d{3}\.?\d{3})\s*-?\s*g[uü]i[oóaá]n\s*-?\s*([0-9kK])\b/gi, '$1-$2');
   t = t.replace(/\b(?:root|ruth|rutt)\b(?=\s+(?:de|del|es|:|\d))/gi, 'RUT').replace(/\brut\b/gi, 'RUT');
 
   const rut = (cuerpoDigitos: string, dv: string) => {
     const cuerpo = cuerpoDigitos.replace(/\D/g, '');
     const f = `${puntos(cuerpo)}-${dv.toUpperCase()}`;
     if (cuerpo.length < 7 || cuerpo.length > 8 || dvRut(cuerpo) !== dv.toUpperCase())
-      avisos.add(`El RUT ${f} que se escuchó no es válido (el dígito verificador no calza): pídele que lo confirme antes de usarlo.`);
+      avisos.add(
+        `El RUT ${f} que se escuchó no es válido (el dígito verificador no calza): pídele que lo confirme antes de usarlo.`,
+      );
     return f;
   };
 
   // RUT dicho con palabras: «quince millones … ochocientos setenta y seis guion nueve»
-  t = t.replace(/((?:[a-záéíóúñ]+\s+){0,14}?[a-záéíóúñ]+)\s+gui[oó]n\s+([a-z]+|\d|[kK])\b/gi, (todo, antes: string, dvTxt: string) => {
-    const dv = /^\d$/.test(dvTxt) ? dvTxt : DV_PALABRA[sinTildes(dvTxt)];
-    if (!dv) return todo;
-    const ws = antes.trim().split(/\s+/);
-    for (let n = Math.min(ws.length, 12); n >= 2; n--) {
-      const num = palabrasANumero(ws.slice(-n));
-      if (num != null && num >= 1_000_000 && num <= 99_999_999)
-        return `${ws.slice(0, ws.length - n).join(' ')}${ws.length > n ? ' ' : ''}${rut(String(num), dv)}`;
-    }
-    return todo;
-  });
+  t = t.replace(
+    /((?:[a-záéíóúñ]+\s+){0,14}?[a-záéíóúñ]+)\s+gui[oó]n\s+([a-z]+|\d|[kK])\b/gi,
+    (todo, antes: string, dvTxt: string) => {
+      const dv = /^\d$/.test(dvTxt) ? dvTxt : DV_PALABRA[sinTildes(dvTxt)];
+      if (!dv) return todo;
+      const ws = antes.trim().split(/\s+/);
+      for (let n = Math.min(ws.length, 12); n >= 2; n--) {
+        const num = palabrasANumero(ws.slice(-n));
+        if (num != null && num >= 1_000_000 && num <= 99_999_999)
+          return `${ws.slice(0, ws.length - n).join(' ')}${ws.length > n ? ' ' : ''}${rut(String(num), dv)}`;
+      }
+      return todo;
+    },
+  );
   // RUT en dígitos (con puntos, espacios o pegado) y guion
-  t = t.replace(/\b(\d{1,2}(?:[.\s]?\d{3}){2})\s*[-–—]\s*([\dkK])\b/g, (_m, cuerpo: string, dv: string) => rut(cuerpo, dv));
+  t = t.replace(/\b(\d{1,2}(?:[.\s]?\d{3}){2})\s*[-–—]\s*([\dkK])\b/g, (_m, cuerpo: string, dv: string) =>
+    rut(cuerpo, dv),
+  );
 
   // RUT dicho dígito por dígito o pegado, después de la palabra RUT: «RUT uno cinco cuatro … guion nueve»,
   // «RUT 1-5-4-3-2-8-7-6-9», «RUT 192345678-7» (un dígito de más: se avisa)
@@ -178,13 +270,15 @@ export function normalizarTranscripcion(
         fin = tk.index + tk[0].length;
         n++;
       }
-      if (digitos.length >= 8 && digitos.length <= 10) cambios.push([ini, ini + fin, rut(digitos.slice(0, -1), digitos.slice(-1))]);
+      if (digitos.length >= 8 && digitos.length <= 10)
+        cambios.push([ini, ini + fin, rut(digitos.slice(0, -1), digitos.slice(-1))]);
     }
     for (const [d, h, x] of cambios.reverse()) t = t.slice(0, d) + x + t.slice(h);
   }
 
   // celulares dichos con palabras después de la palabra que los anuncia («celular nueve ochenta y uno veintitrés …»)
-  const aviso = /\b(?:tel[eé]fono|celular|fono|m[oó]vil|whatsapp|wasap|n[uú]mero de (?:contacto|tel[eé]fono|celular))\b(?:\s+(?:es|era)|:)?\s+/gi;
+  const aviso =
+    /\b(?:tel[eé]fono|celular|fono|m[oó]vil|whatsapp|wasap|n[uú]mero de (?:contacto|tel[eé]fono|celular))\b(?:\s+(?:es|era)|:)?\s+/gi;
   const cambios: [number, number, string][] = [];
   for (let m = aviso.exec(t); m; m = aviso.exec(t)) {
     const ini = m.index + m[0].length;
@@ -206,7 +300,9 @@ export function normalizarTranscripcion(
     const dig = ws.length >= 4 ? digitosDePalabras(ws) : null;
     if (dig && celularChileno(dig)) cambios.push([ini, ini + fin, dig]);
     else if (dig)
-      avisos.add(`El teléfono que se escuchó (${dig}) no tiene el largo de un celular chileno (9 dígitos que parten en 9): pídele que lo confirme antes de usarlo.`);
+      avisos.add(
+        `El teléfono que se escuchó (${dig}) no tiene el largo de un celular chileno (9 dígitos que parten en 9): pídele que lo confirme antes de usarlo.`,
+      );
   }
   for (const [d, h, x] of cambios.reverse()) t = t.slice(0, d) + x + t.slice(h);
 
@@ -216,7 +312,9 @@ export function normalizarTranscripcion(
     (todo, previo: string, numero: string) => {
       const bien = celularChileno(numero.replace(/\D/g, ''));
       if (bien) return previo + bien;
-      avisos.add(`El teléfono «${numero.trim()}» no tiene el largo de un celular chileno (9 dígitos que parten en 9): pídele que lo confirme antes de usarlo.`);
+      avisos.add(
+        `El teléfono «${numero.trim()}» no tiene el largo de un celular chileno (9 dígitos que parten en 9): pídele que lo confirme antes de usarlo.`,
+      );
       return todo;
     },
   );
@@ -224,14 +322,18 @@ export function normalizarTranscripcion(
   // códigos de propiedad
   for (const p of prefijos) {
     if (!/^[A-Z]{2,4}$/.test(p) || p === 'UF') continue;
-    t = t.replace(new RegExp(`\\b(${p})[\\s-]?(\\d{3,6})\\b`, 'gi'), (_m, pre: string, n: string) => `${pre.toUpperCase()}-${n}`);
+    t = t.replace(
+      new RegExp(`\\b(${p})[\\s-]?(\\d{3,6})\\b`, 'gi'),
+      (_m, pre: string, n: string) => `${pre.toUpperCase()}-${n}`,
+    );
     // «PF mil uno» dicho con palabras
     t = t.replace(new RegExp(`\\b(${p})((?:\\s+[a-záéíóúñ]+){1,6})`, 'gi'), (todo, pre: string, resto: string) => {
       const ws = resto.trim().split(/\s+/);
       for (let k = ws.length; k >= 1; k--) {
         if (ws[k - 1].toLowerCase() === 'y') continue;
         const n = palabrasANumero(ws.slice(0, k));
-        if (n != null && n >= 100 && n <= 999_999) return `${pre.toUpperCase()}-${n}${ws.length > k ? ' ' + ws.slice(k).join(' ') : ''}`;
+        if (n != null && n >= 100 && n <= 999_999)
+          return `${pre.toUpperCase()}-${n}${ws.length > k ? ' ' + ws.slice(k).join(' ') : ''}`;
       }
       return todo;
     });
@@ -247,27 +349,40 @@ export function normalizarTranscripcion(
   if (porNumero.size)
     t = t.replace(/\b([A-ZÁÉÍÓÚÑ]{1,4})[-\s]?(\d{3,6})\b/g, (todo, letras: string, n: string) => {
       const c = porNumero.get(n);
-      if (!c || SIN_CODIGO.has(sinTildes(letras).toUpperCase()) || distancia(sinTildes(letras).toUpperCase(), c.split('-')[0]) > 2) return todo;
+      if (
+        !c ||
+        SIN_CODIGO.has(sinTildes(letras).toUpperCase()) ||
+        distancia(sinTildes(letras).toUpperCase(), c.split('-')[0]) > 2
+      )
+        return todo;
       return c;
     });
   return { texto: t, avisos: [...avisos] };
 }
 
 // ---------------------------------------------------------------- servicio
+/** a quién se anota la transcripción en ia_consumo (uso: «transcripcion:<uso>») */
+type Quien = { corredoraId: string; usuarioId?: string | null; uso: string };
+
 @Injectable()
 export class TranscripcionService {
   private readonly log = new Logger('Transcripcion');
   private readonly openai?: string;
+  private readonly assembly?: string;
   private readonly prod: boolean;
   /** el modelo de transcripción (público para poder compararlo en pruebas) */
   modelo = MODELO;
-  private readonly vocab = new Map<string, { en: number; prompt: string; prefijos: string[]; codigos: string[] }>();
+  private readonly vocab = new Map<
+    string,
+    { en: number; prompt: string; prefijos: string[]; codigos: string[]; terminos: string[] }
+  >();
 
   constructor(
     private readonly db: PrismaService,
     config: ConfigService<Env, true>,
   ) {
     this.openai = config.get('OPENAI_CLAVE', { infer: true });
+    this.assembly = config.get('ASSEMBLYAI_CLAVE', { infer: true });
     this.prod = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
@@ -284,8 +399,15 @@ export class TranscripcionService {
     return this.openai ? { url: BASE_OPENAI, clave: this.openai } : null;
   }
 
+  /** AssemblyAI solo con la clave real (las pruebas con la transcripción falsa siguen por la de OpenAI) */
+  private async conAssembly(corredoraId: string) {
+    if (!this.assembly) return false;
+    const b = await this.base(corredoraId);
+    return !b || b.url === BASE_OPENAI;
+  }
+
   async disponible(corredoraId: string) {
-    return !!(await this.base(corredoraId));
+    return !!this.assembly || !!(await this.base(corredoraId));
   }
 
   /** el vocabulario propio de la corredora: comunas y calles de su cartera, su equipo y los prefijos de sus códigos */
@@ -301,17 +423,23 @@ export class TranscripcionService {
       }),
       this.db.usuario.findMany({ where: { corredoraId, activo: true }, select: { nombre: true }, take: 30 }),
     ]);
-    const unicos = (l: (string | null | undefined)[], max: number) => [...new Set(l.map((x) => (x ?? '').trim()).filter(Boolean))].slice(0, max);
+    const unicos = (l: (string | null | undefined)[], max: number) =>
+      [...new Set(l.map((x) => (x ?? '').trim()).filter(Boolean))].slice(0, max);
     const comunas = unicos([...COMUNAS_BASE, ...props.map((p) => p.comuna)], 30);
     const calles = unicos(
-      props.map((p) => /^\s*(?:(?:av(?:enida|\.)?|calle|pasaje|psje\.?)\s+)?([^\d,]{4,}?)\s*(?:\d|,|$)/i.exec(p.direccion ?? '')?.[1]),
+      props.map(
+        (p) =>
+          /^\s*(?:(?:av(?:enida|\.)?|calle|pasaje|psje\.?)\s+)?([^\d,]{4,}?)\s*(?:\d|,|$)/i.exec(
+            p.direccion ?? '',
+          )?.[1],
+      ),
       25,
     );
-    const equipo = unicos(usuarios.map((u) => u.nombre.split(/\s+/)[0]), 15);
-    const prefijos = unicos(
-      [...props.map((p) => /^([A-Za-z]{2,4})-/.exec(p.codigo)?.[1]?.toUpperCase()), 'PF'],
-      6,
-    ) as string[];
+    const equipo = unicos(
+      usuarios.map((u) => u.nombre.split(/\s+/)[0]),
+      15,
+    );
+    const prefijos = unicos([...props.map((p) => /^([A-Za-z]{2,4})-/.exec(p.codigo)?.[1]?.toUpperCase()), 'PF'], 6);
     const prompt = [
       BASE,
       `Comunas: ${comunas.join(', ')}.`,
@@ -322,13 +450,44 @@ export class TranscripcionService {
       .filter(Boolean)
       .join(' ');
     const codigos = props.map((p) => p.codigo.toUpperCase());
-    const r = { en: Date.now(), prompt, prefijos, codigos };
+    const terminos = [
+      ...new Set([
+        ...TERMINOS_BASE,
+        ...equipo,
+        'Pedro',
+        'Juanita',
+        'Diego',
+        'Fernanda',
+        'Sofía',
+        'Tomás',
+        ...comunas,
+        ...calles,
+      ]),
+    ]
+      .map((t) => t.split(/\s+/).slice(0, 6).join(' '))
+      .slice(0, 200);
+    const r = { en: Date.now(), prompt, prefijos, codigos, terminos };
     this.vocab.set(corredoraId, r);
     return r;
   }
 
-  private async pedir(base: { url: string; clave: string }, modelo: string, audio: Buffer, mime: string, prompt: string) {
-    const ext = /mp4|m4a/.test(mime) ? 'm4a' : /ogg|opus/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : 'webm';
+  private async pedir(
+    base: { url: string; clave: string },
+    modelo: string,
+    audio: Buffer,
+    mime: string,
+    prompt: string,
+    q: Quien,
+  ) {
+    const ext = /mp4|m4a/.test(mime)
+      ? 'm4a'
+      : /ogg|opus/.test(mime)
+        ? 'ogg'
+        : /wav/.test(mime)
+          ? 'wav'
+          : /mpeg|mp3/.test(mime)
+            ? 'mp3'
+            : 'webm';
     const fd = new FormData();
     fd.append('file', new Blob([new Uint8Array(audio)], { type: mime }), 'audio.' + ext);
     fd.append('model', modelo);
@@ -340,24 +499,126 @@ export class TranscripcionService {
       body: fd,
       signal: AbortSignal.timeout(180_000),
     });
-    const j = (await r.json().catch(() => ({}))) as { text?: string; error?: { message?: string } };
+    const j = (await r.json().catch(() => ({}))) as {
+      text?: string;
+      error?: { message?: string };
+      usage?: { type?: string; input_tokens?: number; output_tokens?: number; seconds?: number };
+    };
+    // cada pasada a OpenAI queda en ia_consumo (aunque falle: también se cobra el intento si OpenAI lo procesó)
+    if (r.ok || r.status >= 500) await this.anotar(q, base, modelo, j.usage);
     if (!r.ok) throw Object.assign(new Error(j.error?.message || `HTTP ${r.status}`), { status: r.status });
     return String(j.text || '').trim();
   }
 
+  /** AssemblyAI: subir el audio, pedir la transcripción y esperarla (unos segundos para una nota de voz) */
+  private async pedirAssembly(audio: Buffer, terminos: string[], q: Quien) {
+    const clave = this.assembly!;
+    const json = async (r: Response) => {
+      const j = (await r.json().catch(() => ({}))) as {
+        id?: string;
+        upload_url?: string;
+        status?: string;
+        text?: string | null;
+        error?: string;
+        audio_duration?: number | null;
+      };
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      return j;
+    };
+    const up = await json(
+      await fetch(`${BASE_ASSEMBLY}/v2/upload`, {
+        method: 'POST',
+        headers: { authorization: clave, 'content-type': 'application/octet-stream' },
+        body: new Uint8Array(audio),
+        signal: AbortSignal.timeout(60_000),
+      }),
+    );
+    let t = await json(
+      await fetch(`${BASE_ASSEMBLY}/v2/transcript`, {
+        method: 'POST',
+        headers: { authorization: clave, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          audio_url: up.upload_url,
+          speech_models: [MODELO_ASSEMBLY],
+          language_code: 'es',
+          language_detection: false,
+          keyterms_prompt: terminos,
+          disfluencies: false,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      }),
+    );
+    const hasta = Date.now() + 180_000;
+    while (t.status !== 'completed' && t.status !== 'error') {
+      if (Date.now() > hasta) throw new Error('AssemblyAI no terminó a tiempo');
+      await new Promise((r) => setTimeout(r, 1500));
+      t = await json(
+        await fetch(`${BASE_ASSEMBLY}/v2/transcript/${t.id}`, {
+          headers: { authorization: clave },
+          signal: AbortSignal.timeout(30_000),
+        }),
+      );
+    }
+    // se cobra por segundo de audio: queda en «entrada» como segundos
+    await this.anotar(q, { url: BASE_ASSEMBLY, clave }, MODELO_ASSEMBLY, {
+      type: 'duration',
+      seconds: t.audio_duration ?? 0,
+    });
+    if (t.status === 'error') throw new Error(t.error || 'AssemblyAI no pudo transcribir');
+    return String(t.text || '').trim();
+  }
+
+  /** el consumo de la transcripción en ia_consumo: tokens (gpt-4o-*-transcribe) o segundos de audio (whisper-1, en «entrada») */
+  private async anotar(
+    q: Quien,
+    base: { url: string; clave: string },
+    modelo: string,
+    usage?: { type?: string; input_tokens?: number; output_tokens?: number; seconds?: number },
+  ) {
+    const clave = base.clave.length > 12 ? `${base.clave.slice(0, 7)}…${base.clave.slice(-4)}` : base.clave;
+    await this.db.iaConsumo
+      .create({
+        data: {
+          corredoraId: q.corredoraId,
+          usuarioId: q.usuarioId || null,
+          uso: `transcripcion:${q.uso}`.slice(0, 80),
+          modelo: usage?.type === 'duration' ? `${modelo} (segundos)` : modelo,
+          clave,
+          entrada: Math.round(usage?.type === 'duration' ? (usage.seconds ?? 0) : (usage?.input_tokens ?? 0)),
+          salida: Math.round(usage?.output_tokens ?? 0),
+        },
+      })
+      .catch((e: Error) => this.log.warn(`consumo: ${e.message}`));
+  }
+
   /** audio → { texto (normalizado), crudo (lo que devolvió el modelo), avisos (datos que conviene confirmar) } */
-  async transcribir(corredoraId: string, audio: Buffer, mime = 'audio/ogg') {
+  async transcribir(corredoraId: string, audio: Buffer, mime = 'audio/ogg', uso = 'otro', usuarioId?: string | null) {
+    const q: Quien = { corredoraId, usuarioId, uso };
+    const tipo = mime.split(';')[0] || 'audio/ogg';
+    const v = await this.vocabulario(corredoraId);
+    // 1. AssemblyAI (más barato); si falla, la de OpenAI si hay clave
+    let errorAssembly: Error | null = null;
+    if (await this.conAssembly(corredoraId)) {
+      try {
+        const crudo = await this.pedirAssembly(audio, v.terminos, q);
+        const { texto, avisos } = normalizarTranscripcion(crudo, v.prefijos, v.codigos);
+        return { texto, crudo, avisos, reintento: false };
+      } catch (e) {
+        errorAssembly = e as Error;
+        this.log.warn(`AssemblyAI: ${errorAssembly.message}`);
+      }
+    }
     const base = await this.base(corredoraId);
-    if (!base)
+    if (!base) {
+      if (errorAssembly) throw new BadRequestException(`No se pudo transcribir el audio: ${errorAssembly.message}`);
       throw new ServiceUnavailableException({
         message: 'El dictado por voz no está disponible: escribe o pega la descripción.',
         codigo: 'SIN_TRANSCRIPCION',
       });
-    const tipo = mime.split(';')[0] || 'audio/ogg';
-    const v = await this.vocabulario(corredoraId);
+    }
     let crudo: string;
     try {
-      crudo = await this.pedir(base, this.modelo, audio, tipo, v.prompt);
+      crudo = await this.pedir(base, this.modelo, audio, tipo, v.prompt, q);
     } catch (e) {
       if ((e as { status?: number }).status !== 404)
         throw new BadRequestException(`No se pudo transcribir el audio: ${(e as Error).message}`);
@@ -365,7 +626,7 @@ export class TranscripcionService {
       let hecho: string | null = null;
       for (const m of MODELOS_RESPALDO) {
         try {
-          hecho = await this.pedir(base, m, audio, tipo, v.prompt);
+          hecho = await this.pedir(base, m, audio, tipo, v.prompt, q);
           break;
         } catch (e2) {
           ultimo = e2;
@@ -379,7 +640,11 @@ export class TranscripcionService {
     if (avisos.length) {
       // el modelo a veces escribe mal los números largos en dígitos: se vuelve a pedir con esos números en letras
       try {
-        const otro = normalizarTranscripcion(await this.pedir(base, this.modelo, audio, tipo, `${v.prompt} ${REGLA_LETRAS}`), v.prefijos, v.codigos);
+        const otro = normalizarTranscripcion(
+          await this.pedir(base, this.modelo, audio, tipo, `${v.prompt} ${REGLA_LETRAS}`, q),
+          v.prefijos,
+          v.codigos,
+        );
         if (otro.avisos.length < avisos.length) {
           ({ texto, avisos } = otro);
           reintento = true;
@@ -393,7 +658,7 @@ export class TranscripcionService {
   }
 
   /** baja un audio de una URL (un adjunto de WhatsApp) y lo transcribe */
-  async transcribirUrl(corredoraId: string, url: string) {
+  async transcribirUrl(corredoraId: string, url: string, uso = 'otro', usuarioId?: string | null) {
     const r = await fetch(url, { signal: AbortSignal.timeout(60_000) });
     if (!r.ok) throw new Error(`no se pudo bajar el audio (${r.status})`);
     const largo = Number(r.headers.get('content-length') || 0);
@@ -401,6 +666,6 @@ export class TranscripcionService {
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_AUDIO) throw new Error('el audio es demasiado largo');
     if (buf.length < 1000) throw new Error('el audio está vacío');
-    return this.transcribir(corredoraId, buf, r.headers.get('content-type') || 'audio/ogg');
+    return this.transcribir(corredoraId, buf, r.headers.get('content-type') || 'audio/ogg', uso, usuarioId);
   }
 }

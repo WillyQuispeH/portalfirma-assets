@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument -- lo que devuelve la IA es JSON libre */
+/* eslint-disable @typescript-eslint/no-unsafe-argument -- lo que devuelve la IA es JSON libre */
 // Dictar una propiedad con IA (port de desktop/src/dictado.js): el corredor dicta (audio transcrito o texto pegado) los datos de
 // la propiedad que está captando; la IA los pasa a campos de la ficha, avisa qué falta y qué le pareció dudoso, y acepta
 // correcciones dictadas («no, son 92 metros»). La propiedad se crea solo cuando el corredor confirma el resumen.
@@ -14,7 +14,12 @@ import type { PropiedadEntrada } from './propiedades.esquemas';
 const MONEDAS = ['UF', 'CLP', 'USD'];
 const num = (v: unknown): number | null => {
   if (v == null || v === '') return null;
-  const n = Number(String(v).replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  const n = Number(
+    String(v)
+      .replace(/\./g, '')
+      .replace(',', '.')
+      .replace(/[^\d.-]/g, ''),
+  );
   return Number.isFinite(n) ? n : null;
 };
 export interface Precio {
@@ -26,7 +31,11 @@ const precio = (p: unknown): Precio | null => {
   const o = p as { valor?: unknown; moneda?: unknown };
   const v = num(o.valor);
   if (v == null || v <= 0) return null;
-  const m = MONEDAS.includes(String(o.moneda).toUpperCase()) ? String(o.moneda).toUpperCase() : v < 50000 ? 'UF' : 'CLP';
+  const m = MONEDAS.includes(String(o.moneda).toUpperCase())
+    ? String(o.moneda).toUpperCase()
+    : v < 50000
+      ? 'UF'
+      : 'CLP';
   return { valor: v, moneda: m as Precio['moneda'] };
 };
 const texto120 = (v: unknown) => (v ? String(v).trim().slice(0, 120) : null);
@@ -41,10 +50,18 @@ export const propietarioDe = (x: unknown): PropietarioDictado | null => {
   if (!x || typeof x !== 'object') return null;
   const o = x as Record<string, unknown>;
   const r = {
-    nombre: String(o.nombre || '').trim().slice(0, 120),
-    rut: String(o.rut || '').trim().slice(0, 20),
-    email: String(o.email || '').trim().slice(0, 120),
-    telefono: String(o.telefono || '').trim().slice(0, 40),
+    nombre: String(o.nombre || '')
+      .trim()
+      .slice(0, 120),
+    rut: String(o.rut || '')
+      .trim()
+      .slice(0, 20),
+    email: String(o.email || '')
+      .trim()
+      .slice(0, 120),
+    telefono: String(o.telefono || '')
+      .trim()
+      .slice(0, 40),
   };
   return r.nombre || r.rut || r.email || r.telefono ? r : null;
 };
@@ -86,7 +103,8 @@ export const ESTILO = `redacción profesional de corredora de propiedades, en te
 NO incluyas precios, montos, gastos comunes, número de la dirección ni depto, datos del propietario ni condiciones del negocio: eso va en sus campos.
 Sin jerga ni coloquialismos (nada de «lucas», «depto», «bacán»), sin signos de exclamación, sin emojis, sin superlativos exagerados. No inventes nada que no se haya dicho.`;
 
-const SISTEMA = () => `Eres el asistente de un corredor de propiedades en Chile. El corredor dicta (a veces mal o desordenado) los datos de una propiedad que está captando.
+const SISTEMA =
+  () => `Eres el asistente de un corredor de propiedades en Chile. El corredor dicta (a veces mal o desordenado) los datos de una propiedad que está captando.
 Devuelve SOLO un JSON con esta forma (usa null si no lo dijo; no inventes nada):
 {"tipo": uno de ${TIPOS.join('|')} o null, "venta": true|false|null, "arriendo": true|false|null,
  "precioVenta": {"valor": número, "moneda": "UF"|"CLP"|"USD"} o null, "precioArriendo": {"valor": número, "moneda": "UF"|"CLP"|"USD"} o null,
@@ -107,7 +125,8 @@ LISTA DE FICHA (id: dato [opciones]):
 ${FC.guiaIA()}`;
 
 // red de seguridad: frases de la descripción que hablan de plata o usan jerga se quitan aunque la IA las escriba
-const PLATA = /\$\s?\d|\d\s?(lucas|mil pesos|millones)|\blucas\b|\bUF\s?\d|\d\s?UF\b|gastos? comunes|precio|valor de (arriendo|venta)|canon|arriendo de \d|se vende en \d/i;
+const PLATA =
+  /\$\s?\d|\d\s?(lucas|mil pesos|millones)|\blucas\b|\bUF\s?\d|\d\s?UF\b|gastos? comunes|precio|valor de (arriendo|venta)|canon|arriendo de \d|se vende en \d/i;
 export function limpiarDescripcion(t: unknown): string {
   const frase = (f: string) => {
     if (!PLATA.test(f)) return f;
@@ -192,22 +211,43 @@ export function normalizarCampos(j: Record<string, any>): CamposDictado {
     piso,
     antiguedad,
     amoblado: j.amoblado === true ? true : j.amoblado === false ? false : null,
-    caracteristicas: [...new Set((Array.isArray(j.caracteristicas) ? j.caracteristicas : []).map((x: unknown) => String(x).trim()).filter(Boolean))].slice(0, 15) as string[],
-    titulo: String(j.titulo || '').trim().replace(/\bdepto\.?\b/gi, 'Departamento').slice(0, 60),
+    caracteristicas: [
+      ...new Set(
+        (Array.isArray(j.caracteristicas) ? j.caracteristicas : [])
+          .map((x: unknown) => String(x).trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 15),
+    titulo: String(j.titulo || '')
+      .trim()
+      .replace(/\bdepto\.?\b/gi, 'Departamento')
+      .slice(0, 60),
     descripcion: limpiarDescripcion(j.descripcion).slice(0, 3000),
     propietario: propietarioDe(j.propietario),
-    dudas: (Array.isArray(j.dudas) ? j.dudas : []).map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 6) as string[],
+    dudas: (Array.isArray(j.dudas) ? j.dudas : [])
+      .map((x: unknown) => String(x).trim())
+      .filter(Boolean)
+      .slice(0, 6),
     ficha,
   };
 }
 
 /** la entrada de propiedad para guardar (lo que no tiene campo propio queda en la descripción y en las notas internas) */
 export function aEntrada(o: CamposDictado): PropiedadEntrada {
-  const extra = [o.piso != null ? `piso ${o.piso}` : '', o.antiguedad != null ? `${o.antiguedad} años de antigüedad` : '', o.orientacion ? `orientación ${o.orientacion}` : ''].filter(Boolean);
+  const extra = [
+    o.piso != null ? `piso ${o.piso}` : '',
+    o.antiguedad != null ? `${o.antiguedad} años de antigüedad` : '',
+    o.orientacion ? `orientación ${o.orientacion}` : '',
+  ].filter(Boolean);
   return {
     titulo:
       o.titulo ||
-      [o.tipo ? o.tipo[0].toUpperCase() + o.tipo.slice(1).replace(/_/g, ' ') : 'Propiedad', o.comuna ? 'en ' + o.comuna : ''].filter(Boolean).join(' '),
+      [
+        o.tipo ? o.tipo[0].toUpperCase() + o.tipo.slice(1).replace(/_/g, ' ') : 'Propiedad',
+        o.comuna ? 'en ' + o.comuna : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     tipo: (o.tipo || 'departamento') as PropiedadEntrada['tipo'],
     venta: !!o.venta,
     arriendo: !!o.arriendo,
@@ -231,7 +271,9 @@ export function aEntrada(o: CamposDictado): PropiedadEntrada {
     descripcion: o.descripcion || '',
     etiquetas: o.caracteristicas || [],
     ficha: o.ficha || {},
-    notasInternas: ['Creada dictando en Asset.', extra.length ? 'Además: ' + extra.join(', ') + '.' : ''].filter(Boolean).join(' '),
+    notasInternas: ['Creada dictando en Asset.', extra.length ? 'Además: ' + extra.join(', ') + '.' : '']
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
@@ -239,7 +281,8 @@ export function aEntrada(o: CamposDictado): PropiedadEntrada {
 export function avisosDictado(o: Pick<CamposDictado, 'propietario'> | null | undefined): string[] {
   const pr = o?.propietario;
   const l: string[] = [];
-  if (pr?.rut && !rutValido(pr.rut)) l.push(`El RUT del propietario (${pr.rut}) no es válido: el dígito verificador no calza.`);
+  if (pr?.rut && !rutValido(pr.rut))
+    l.push(`El RUT del propietario (${pr.rut}) no es válido: el dígito verificador no calza.`);
   if (pr && !pr.nombre) l.push('Falta el nombre del propietario.');
   return l;
 }
@@ -314,6 +357,6 @@ ${FC.guiaIA(p)}`;
       if (v) plano[k] = v;
     }
     const ficha = FC.limpiarFicha(j.ficha && typeof j.ficha === 'object' ? j.ficha : {});
-    return { plano, ficha, dudas: (Array.isArray(j.dudas) ? j.dudas : []).map(String).slice(0, 5) as string[] };
+    return { plano, ficha, dudas: (Array.isArray(j.dudas) ? j.dudas : []).map(String).slice(0, 5) };
   }
 }

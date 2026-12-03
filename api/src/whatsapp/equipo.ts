@@ -42,7 +42,8 @@ const ES_AUDIO = /\.(ogg|oga|opus|mp3|m4a|amr|aac|wav|webm)(\?|$)|audio/i;
 /** turnos que se guardan por personaje */
 const MAX_TURNOS = 16;
 /** «reiniciar», «/reset», «empezar de nuevo», «nueva conversación»…: borra lo conversado y parte de cero (solo si es todo el mensaje) */
-const REINICIAR = /^(\/(reiniciar|reinicia|reset|resetear|nuevo|nueva)|(reiniciar|reinicia|reset|resetear)( (el |la )?(chat|conversacion))?|(empezar|empecemos|partir|partamos|comenzar) de nuevo|(borrar|limpiar) (el |la )?(chat|conversacion)|nueva conversacion)$/;
+const REINICIAR =
+  /^(\/(reiniciar|reinicia|reset|resetear|nuevo|nueva)|(reiniciar|reinicia|reset|resetear)( (el |la )?(chat|conversacion))?|(empezar|empecemos|partir|partamos|comenzar) de nuevo|(borrar|limpiar) (el |la )?(chat|conversacion)|nueva conversacion)$/;
 
 interface Ctx {
   corredoraId: string;
@@ -179,7 +180,7 @@ export class EquipoService {
     for (const m of nuevos)
       for (const url of m.adjuntos.filter((u) => ES_AUDIO.test(u))) {
         try {
-          const r = await this.transcripcion.transcribirUrl(corredoraId, url);
+          const r = await this.transcripcion.transcribirUrl(corredoraId, url, 'whatsapp-corredor');
           if (r.texto) textos.push(r.texto);
           avisos.push(...r.avisos);
         } catch (e) {
@@ -199,7 +200,8 @@ export class EquipoService {
           if (!r.ok) throw new Error(`respondió ${r.status}`);
           const bytes = Buffer.from(await r.arrayBuffer());
           if (!bytes.length || bytes.length > 25 * 1024 * 1024) continue;
-          const mime = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
+          const mime =
+            (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
           const nombre = decodeURIComponent((url.split('?')[0].split('/').pop() || 'archivo').slice(-80)) || 'archivo';
           out.push({ nombre, mime, bytes });
         } catch (e) {
@@ -216,7 +218,11 @@ export class EquipoService {
     let mejor: { id: TPersona; en: number } | null = null;
     for (const id of Object.keys(PERSONAS) as TPersona[]) {
       // se le puede hablar por su nombre de siempre o por el que le puso la corredora (Configuración › Asistentes)
-      const propio = corredoraId ? norm(nombresAsistentes.get(corredoraId)?.[id] ?? '').replace(/[^a-z0-9 ]/g, '').trim() : '';
+      const propio = corredoraId
+        ? norm(nombresAsistentes.get(corredoraId)?.[id] ?? '')
+            .replace(/[^a-z0-9 ]/g, '')
+            .trim()
+        : '';
       for (const nombre of propio ? [id, propio] : [id]) {
         const m = new RegExp(`(^|[^a-z])${nombre}([^a-z]|$)`).exec(t);
         if (m && (!mejor || m.index < mejor.en)) mejor = { id, en: m.index };
@@ -242,20 +248,38 @@ export class EquipoService {
     const texto = [escrito, ...dichos, aviso].filter(Boolean).join('\n');
     const datos = (v.datos ?? {}) as { persona?: string; hilos?: Record<string, TurnoIa[]>; nombre?: string };
     const persona = this.personaDe(texto, datos.persona, v.corredoraId);
-    const p = { ...PERSONAS[persona], nombre: nombresAsistentes.get(v.corredoraId)?.[persona] || PERSONAS[persona].nombre };
+    const p = {
+      ...PERSONAS[persona],
+      nombre: nombresAsistentes.get(v.corredoraId)?.[persona] || PERSONAS[persona].nombre,
+    };
     // lo que se entendió del audio (para que lo corrija si el ruido jugó una mala pasada) va en el MISMO mensaje de la respuesta,
     // justo bajo la firma, para no llenar el chat de mensajes sueltos
-    let eco = dichos.length ? `🎙️ _Entendí: «${dichos.join(' ').slice(0, 1200)}»_${avisosAudio.map((x) => `
-⚠️ ${x}`).join('')}` : '';
+    let eco = dichos.length
+      ? `🎙️ _Entendí: «${dichos.join(' ').slice(0, 1200)}»_${avisosAudio
+          .map(
+            (x) => `
+⚠️ ${x}`,
+          )
+          .join('')}`
+      : '';
     const enviar = async (t: string) => {
       if (!cv.contactId) return;
-      const cuerpo = eco ? `${eco}
+      const cuerpo = eco
+        ? `${eco}
 
-${t}` : t;
+${t}`
+        : t;
       eco = '';
-      const r = await wa.enviarAContacto(cv.contactId, `${firma(persona, v.corredoraId)}
-${cuerpo}`.slice(0, 3500));
-      await this.enviados.registrar(v.corredoraId, cv.telefono, { messageId: r.messageId, texto: cuerpo, enHilo: false });
+      const r = await wa.enviarAContacto(
+        cv.contactId,
+        `${firma(persona, v.corredoraId)}
+${cuerpo}`.slice(0, 3500),
+      );
+      await this.enviados.registrar(v.corredoraId, cv.telefono, {
+        messageId: r.messageId,
+        texto: cuerpo,
+        enHilo: false,
+      });
     };
     // si no se va a responder desde aquí (queda para su Asset), lo entendido igual se le muestra solo
     const soltarEco = async () => {
@@ -272,10 +296,16 @@ ${cuerpo}`.slice(0, 3500));
     }
     if (!texto) return true;
     // reiniciar la conversación: se olvida todo lo hablado con los asistentes y se parte de cero
-    if (REINICIAR.test(norm(texto).replace(/[¿?¡!.,]/g, '').trim())) {
+    if (
+      REINICIAR.test(
+        norm(texto)
+          .replace(/[¿?¡!.,]/g, '')
+          .trim(),
+      )
+    ) {
       await this.db.waVinculo.update({
         where: { usuarioId: v.usuarioId },
-        data: { datos: { ...datos, persona: undefined, hilos: {} } as unknown as Prisma.InputJsonValue },
+        data: { datos: { ...datos, persona: undefined, hilos: {} } },
       });
       await enviar('Listo, empezamos de cero: ya no recuerdo lo que veníamos hablando. ¿En qué te ayudo?');
       return true;
@@ -284,11 +314,20 @@ ${cuerpo}`.slice(0, 3500));
 
     const u = await this.db.usuario.findUnique({ where: { id: v.usuarioId } });
     if (!u) return soltarEco().then(() => false);
-    const c: Ctx = { corredoraId: v.corredoraId, usuarioId: u.id, nombre: u.nombre, admin: u.rol === 'ADMIN', texto, adjuntos: archivos };
+    const c: Ctx = {
+      corredoraId: v.corredoraId,
+      usuarioId: u.id,
+      nombre: u.nombre,
+      admin: u.rol === 'ADMIN',
+      texto,
+      adjuntos: archivos,
+    };
     const nota = avisosAudio.length
       ? `\n\n[Aviso de la transcripción del audio: ${avisosAudio.join(' ')} No guardes ese dato sin que lo confirme.]`
       : '';
-    const hilo = [...(datos.hilos?.[persona] ?? []), { role: 'user' as const, content: texto + nota }].slice(-MAX_TURNOS);
+    const hilo = [...(datos.hilos?.[persona] ?? []), { role: 'user' as const, content: texto + nota }].slice(
+      -MAX_TURNOS,
+    );
     while (hilo.length && hilo[0].role !== 'user') hilo.shift();
     const sistema = [
       `Eres ${p.nombre}, del área de ${p.area} del equipo de PortalFirma Asset (CRM inmobiliario chileno). Trabajas para ${u.nombre}, corredor${c.admin ? ' y administrador' : ''} de la corredora, y le respondes por WhatsApp. Tu foco: ${p.foco}, pero ayudas con lo que te pida usando las herramientas.`,
@@ -392,7 +431,11 @@ ${cuerpo}`.slice(0, 3500));
       throw e;
     }
     const err = r && typeof r === 'object' ? (r as { error?: unknown }).error : undefined;
-    if (a.confirmado === true && typeof err === 'string' && !/^(Primero hay que|El corredor todavía no confirmó|Los datos cambiaron)/.test(err))
+    if (
+      a.confirmado === true &&
+      typeof err === 'string' &&
+      !/^(Primero hay que|El corredor todavía no confirmó|Los datos cambiaron)/.test(err)
+    )
       await this.anotarFallo(c, nombre, a, turno, err);
     return r;
   }
@@ -418,8 +461,12 @@ ${cuerpo}`.slice(0, 3500));
         hilo: turno.hilo as unknown as Prisma.InputJsonValue,
         error: error.slice(0, 1000),
       };
-      if (previa && previa.texto === datos.texto) await this.db.waFallo.update({ where: { id: previa.id }, data: { ...datos, intentos: { increment: 1 } } });
-      else await this.db.waFallo.create({ data: { corredoraId: c.corredoraId, usuarioId: c.usuarioId, herramienta, ...datos } });
+      if (previa && previa.texto === datos.texto)
+        await this.db.waFallo.update({ where: { id: previa.id }, data: { ...datos, intentos: { increment: 1 } } });
+      else
+        await this.db.waFallo.create({
+          data: { corredoraId: c.corredoraId, usuarioId: c.usuarioId, herramienta, ...datos },
+        });
     } catch (e) {
       this.log.warn(`no pude anotar el fallo de ${herramienta}: ${(e as Error).message}`);
     }
@@ -438,21 +485,55 @@ ${cuerpo}`.slice(0, 3500));
     const antes = hilo.slice(0, -1);
     await this.db.waVinculo.update({
       where: { usuarioId: v.usuarioId },
-      data: { datos: { ...datos, persona: f.persona, hilos: { ...(datos.hilos ?? {}), [f.persona]: antes } } as unknown as Prisma.InputJsonValue },
+      data: {
+        datos: {
+          ...datos,
+          persona: f.persona,
+          hilos: { ...(datos.hilos ?? {}), [f.persona]: antes },
+        } as unknown as Prisma.InputJsonValue,
+      },
     });
     const v2 = await this.db.waVinculo.findUniqueOrThrow({ where: { usuarioId: v.usuarioId } });
     const args = (f.args ?? {}) as Record<string, unknown>;
     if (args.confirmado === true) {
       // lo ya confirmado se guardaba en memoria y se gastó al fallar: se arma de nuevo con los mismos datos (es repetible: no duplica)
-      const c: Ctx = { corredoraId: f.corredoraId, usuarioId: u.id, nombre: u.nombre, admin: u.rol === 'ADMIN', texto: f.texto, adjuntos: [] };
+      const c: Ctx = {
+        corredoraId: f.corredoraId,
+        usuarioId: u.id,
+        nombre: u.nombre,
+        admin: u.rol === 'ADMIN',
+        texto: f.texto,
+        adjuntos: [],
+      };
       const p = await this.ejecutar(c, v2, f.herramienta, { ...args, confirmado: false });
       const err = p && typeof p === 'object' ? (p as { error?: unknown }).error : undefined;
       if (typeof err === 'string') throw new Error(err);
     }
     const adjuntos = Array.isArray(f.adjuntos) ? (f.adjuntos as string[]) : [];
-    const cv: Conversacion = { id: `reintento-${f.id}`, contactId: v2.contactId, telefono: v2.telefono, nombre: u.nombre, email: '', usuario: '', tipo: 'TYPE_WHATSAPP', marca: null, asignado: null };
-    const m: MensajeWa = { id: `reintento-${f.id}`, direccion: 'entrante', texto: f.texto, adjuntos, fecha: new Date().toISOString(), usuarioId: null, origen: '', tipo: '', asunto: '' };
-    if (!(await this.atender(wa, v2, cv, [m]))) throw new Error('El asistente no pudo responder (la IA no está disponible).');
+    const cv: Conversacion = {
+      id: `reintento-${f.id}`,
+      contactId: v2.contactId,
+      telefono: v2.telefono,
+      nombre: u.nombre,
+      email: '',
+      usuario: '',
+      tipo: 'TYPE_WHATSAPP',
+      marca: null,
+      asignado: null,
+    };
+    const m: MensajeWa = {
+      id: `reintento-${f.id}`,
+      direccion: 'entrante',
+      texto: f.texto,
+      adjuntos,
+      fecha: new Date().toISOString(),
+      usuarioId: null,
+      origen: '',
+      tipo: '',
+      asunto: '',
+    };
+    if (!(await this.atender(wa, v2, cv, [m])))
+      throw new Error('El asistente no pudo responder (la IA no está disponible).');
   }
 
   private async ejecutar(c: Ctx, v: WaVinculo, nombre: string, a: Record<string, unknown>): Promise<unknown> {
@@ -520,7 +601,13 @@ ${cuerpo}`.slice(0, 3500));
         if (!p) return { error: 'No encontré esa propiedad: búscala con buscar_propiedades.' };
         const [negs, evs, vinc, fotos] = await Promise.all([
           this.db.negocio.findMany({
-            where: { corredoraId: c.corredoraId, propiedadId: p.id, eliminadoEn: null, estado: 'abierto' },
+            where: {
+              corredoraId: c.corredoraId,
+              propiedadId: p.id,
+              eliminadoEn: null,
+              estado: 'abierto',
+              ...this.mio(c),
+            },
           }),
           this.db.evento.findMany({
             where: {
@@ -564,7 +651,12 @@ ${cuerpo}`.slice(0, 3500));
           // cada persona ligada a la propiedad con SU rol (propietario, interesado, comprador…): sin el rol, una
           // persona con dos roles parecía «dos propietarios»
           personas: vinc.length
-            ? vinc.map((x) => ({ rol: x.rol, nombre: x.persona.nombre, telefono: x.persona.telefono, email: x.persona.email }))
+            ? vinc.map((x) => ({
+                rol: x.rol,
+                nombre: x.persona.nombre,
+                telefono: x.persona.telefono,
+                email: x.persona.email,
+              }))
             : c.admin || p.captadorId === c.usuarioId
               ? []
               : 'reservado (no la captaste)',

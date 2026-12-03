@@ -29,6 +29,9 @@ import {
 } from './propiedades.mapper';
 import { aPropiedadAsset, ConvectaService, SISTEMA_CONVECTA } from './convecta';
 import { avisarCartera } from './propiedades.eventos';
+
+/** quien edita, si no es administrador: lo que la publicación automática haría en Portal Inmobiliario pasa por aprobación */
+const porCorredor = (u: UsuarioToken) => (u.rol === 'ADMIN' ? undefined : u.sub);
 import type { ImportarEntrada, ListarPropiedades, PropiedadEntrada, VinculoEntrada } from './propiedades.esquemas';
 
 type Tx = Prisma.TransactionClient;
@@ -184,7 +187,7 @@ export class PropiedadesService {
       await this.actividad.registrar(this.log(u, creada.id, 'Propiedad creada'), tx);
       return this.buscar(u, creada.id, tx);
     });
-    avisarCartera({ tipo: 'propiedad', corredoraId: u.corredoraId, propiedadId: p.id });
+    avisarCartera({ tipo: 'propiedad', corredoraId: u.corredoraId, propiedadId: p.id, porCorredor: porCorredor(u) });
     return propiedadApp(p, u);
   }
 
@@ -242,7 +245,7 @@ export class PropiedadesService {
       return this.buscar(u, id, tx);
     });
     this.r2.borrar(quitadas);
-    avisarCartera({ tipo: 'propiedad', corredoraId: u.corredoraId, propiedadId: id });
+    avisarCartera({ tipo: 'propiedad', corredoraId: u.corredoraId, propiedadId: id, porCorredor: porCorredor(u) });
     return propiedadApp(p, u);
   }
 

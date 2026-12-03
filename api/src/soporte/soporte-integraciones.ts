@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-base-to-string, @typescript-eslint/no-explicit-any -- respuestas de KONVER y propiedades en el formato de la app (JSON sin tipo) */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument -- respuestas de KONVER y propiedades en el formato de la app (JSON sin tipo) */
 // Integraciones para soporte: /v1/soporte/integraciones. Qué tiene conectado cada corredora (Convecta, KONVER con Portal
 // Inmobiliario y TOCTOC, wechatia, Mercado Libre directo, Google, Portalfirma…), cuántas propiedades tiene en cada portal y
 // la publicación automática (activarla, revisar ahora lo publicado, publicar ahora y el último informe).

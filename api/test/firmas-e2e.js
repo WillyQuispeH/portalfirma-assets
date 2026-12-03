@@ -34,6 +34,9 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
     const arr = (await req('POST', '/personas', { nombre: `E2E Arrendatario ${SUF}`, email: `arr-${SUF}@prueba.cl` }, adm)).j; creados.personas.push(arr.id);
     const prop = (await req('POST', '/propiedades', { titulo: `E2E Firmas ${SUF}`, tipo: 'departamento', arriendo: true }, adm)).j; creados.props.push(prop.id);
     await req('POST', `/propiedades/${prop.id}/vinculos`, { personaId: dueno.id, rol: 'propietario' }, adm);
+    // un negocio a cargo del corredor: por él ve la firma (cada corredor ve solo sus documentos; el administrador, todos)
+    const corredoraId = (await db.usuario.findUnique({ where: { id: corId } })).corredoraId;
+    const neg = await db.negocio.create({ data: { id: `e2e-neg-${SUF}`, corredoraId, tipo: 'arriendo', etapa: 'contrato', corredorId: corId } }); creados.negocios = [neg.id];
 
     // ---- registrar el envío
     const id = `op${OP}`; creados.firmas.push(id);
@@ -41,17 +44,22 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
       { nombre: dueno.nombre, rut: '11.111.111-1', rol: 'Arrendador', personaId: dueno.id, email: dueno.email, telefono: '+56987654321', firmo: false },
       { nombre: arr.nombre, rut: '', rol: 'Arrendatario', personaId: arr.id, email: arr.email, telefono: '', firmo: false },
     ];
-    r = await req('PUT', `/firmas/${id}`, { operacion: OP, plantilla: 'Contrato de arriendo', plantillaId: 'tpl-1', origen: 'plantilla', estado: 'en_firma', propIds: [prop.id, 'p-legado'], negocioId: null, fecha: '2026-11-05T12:00:00.000Z', firmantes }, adm);
+    r = await req('PUT', `/firmas/${id}`, { operacion: OP, plantilla: 'Contrato de arriendo', plantillaId: 'tpl-1', origen: 'plantilla', estado: 'en_firma', propIds: [prop.id, 'p-legado'], negocioId: neg.id, fecha: '2026-11-05T12:00:00.000Z', firmantes }, adm);
     ok(r.s === 200 && r.j.id === id && r.j.operacion === OP && r.j.plantilla === 'Contrato de arriendo' && r.j.plantillaId === 'tpl-1', 'el administrador registra el contrato enviado a firmar');
     ok(r.j.propIds.length === 1 && r.j.propIds[0] === prop.id && r.j.enviadoPorId && r.j.fecha.startsWith('2026-11-05'), 'con su propiedad (las que no existen se sueltan), quién la envió y cuándo');
     const fila = await db.firma.findUnique({ where: { id } });
     ok(fila.firmados === 0 && fila.total === 2 && fila.estado === 'en_firma', 'en la base: estado y cuántos firmaron');
     ok((await req('PUT', `/firmas/op${OP + 1}`, { operacion: OP }, adm)).s === 400, 'el id debe calzar con la operación');
 
-    // ---- toda la corredora la ve, con los datos del dueño reservados al corredor que no captó
+    // ---- sin relación con la firma (no la envió, no es su negocio ni captó la propiedad), el corredor no la ve
+    await db.firma.update({ where: { id }, data: { negocioId: null } });
+    ok((await req('GET', '/firmas', null, cor)).j.items.find((x) => x.id === id)?.eliminado === true && (await req('GET', `/firmas/${id}`, null, cor)).s === 404, 'el corredor no ve una firma ajena');
+    await db.firma.update({ where: { id }, data: { negocioId: neg.id } });
+
+    // ---- la ve por su negocio, con los datos del dueño reservados (no captó la propiedad)
     r = await req('GET', '/firmas', null, cor);
     const vista = r.j.items.find((x) => x.id === id);
-    ok(vista, 'el corredor ve la firma (toda la corredora ve qué está en firma)');
+    ok(vista && !vista.eliminado, 'el corredor ve la firma de su negocio');
     const [d0, a0] = vista.firmantes;
     ok(d0.reservado && d0.nombre === 'Propietario (reservado)' && !d0.rut && !d0.email && !d0.telefono && d0.rol === 'Arrendador', 'pero el firmante dueño le llega reservado (sin nombre, RUT ni contacto)');
     ok(!a0.reservado && a0.nombre === arr.nombre && a0.email === arr.email, 'y el arrendatario se ve completo');
@@ -90,10 +98,11 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
     console.error(e.message); process.exitCode = 1;
   } finally {
     await db.firma.deleteMany({ where: { id: { in: creados.firmas } } });
-    await db.actividad.deleteMany({ where: { OR: [{ entidadId: { in: [...creados.props, ...creados.personas] } }, { ref2: { in: creados.personas } }] } });
+    if (creados.negocios) await db.negocio.deleteMany({ where: { id: { in: creados.negocios } } });
+    await db.actividad.deleteMany({ where: { OR: [{ entidadId: { in: [...creados.props, ...creados.personas].filter(Boolean) } }, { ref2: { in: creados.personas.filter(Boolean) } }] } });
     await db.propiedadPersona.deleteMany({ where: { propiedadId: { in: creados.props } } });
     await db.propiedad.deleteMany({ where: { id: { in: creados.props } } });
-    await db.persona.deleteMany({ where: { id: { in: creados.personas } } });
+    await db.persona.deleteMany({ where: { id: { in: creados.personas.filter(Boolean) } } });
     await db.sesion.deleteMany({ where: { usuarioId: { in: creados.usuarios } } });
     await db.usuario.deleteMany({ where: { id: { in: creados.usuarios } } });
     await db.$disconnect();

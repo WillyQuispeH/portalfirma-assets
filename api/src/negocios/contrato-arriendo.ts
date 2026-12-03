@@ -401,7 +401,9 @@ export class ContratoArriendoService {
     }
     // queda esperando su respuesta: cuando escriba, el servidor la interpreta (aprueba / comenta / pregunta) y la registra sola
     try {
-      const vs = ((n.datos as { ciclo?: { contrato?: { versiones?: { n: number; archivo?: { clave?: string } | null }[] } } })?.ciclo?.contrato?.versiones ?? []);
+      const vs =
+        (n.datos as { ciclo?: { contrato?: { versiones?: { n: number; archivo?: { clave?: string } | null }[] } } })
+          ?.ciclo?.contrato?.versiones ?? [];
       const ver = vs.find((x) => x.archivo?.clave === b.clave) ?? vs[vs.length - 1];
       const datos = {
         estado: 'esperando',
@@ -442,11 +444,7 @@ export class ContratoArriendoService {
    * Envía a firmar el contrato YA APROBADO: el PDF de la versión que aprobaron el propietario y el arrendatario (se guarda al armar
    * cada versión, o al registrar la que devolvió el propietario). Los firmantes salen de las fichas.
    */
-  async enviar(
-    u: UsuarioToken,
-    negocioId: string,
-    clave: string,
-  ): Promise<Record<string, unknown>> {
+  async enviar(u: UsuarioToken, negocioId: string, clave: string): Promise<Record<string, unknown>> {
     const x = await this.armar(u, negocioId);
     if ('error' in x) return { error: x.error };
     let bytes: Buffer;
@@ -498,8 +496,15 @@ export class ContratoArriendoService {
             email: f.email,
             telefono: f.phone ?? '',
             firmo: false,
-          })) as Prisma.InputJsonValue,
-          datos: { formato: 'contrato_arriendo', hito: 'contrato', numero, tipoFirma: r.tipoFirma, tramite: r.tramite, versionClave: clave },
+          })),
+          datos: {
+            formato: 'contrato_arriendo',
+            hito: 'contrato',
+            numero,
+            tipoFirma: r.tipoFirma,
+            tramite: r.tramite,
+            versionClave: clave,
+          },
         },
         update: {},
       });

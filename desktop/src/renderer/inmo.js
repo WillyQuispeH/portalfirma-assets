@@ -177,7 +177,7 @@ async function publicarModal(p, op, opts = {}) {
     alIrPortales: () => { closeModal(); portales(); },
     // falta el WhatsApp de los avisos: se guarda aquí mismo (sin tocar el resto del contacto) y se vuelve a revisar
     alGuardarWhatsApp: async (wa, actuales) => { const est = await api('mlEstado'); await api('mlContacto', { ...(est.contacto || {}), whatsapp: wa }, est.tipoAviso); toast('WhatsApp de los avisos guardado.'); publicarModal(p, op, actuales); },
-    alPublicar: async (actuales) => { await api('mlPublicar', p.id, op, actuales); closeModal(); toast('Publicada en Portal Inmobiliario.'); await cargar(); renderFicha(); }, // si falla, la ventana muestra el error en #piErr
+    alPublicar: async (actuales) => { const r = await api('mlPublicar', p.id, op, actuales); closeModal(); toast(r?.pendiente ? 'Quedó pendiente: el administrador debe aprobar la publicación.' : 'Publicada en Portal Inmobiliario.', r?.pendiente ? 5000 : undefined); await cargar(); renderFicha(); }, // si falla, la ventana muestra el error en #piErr
   }, { clave: 'modal-30', ancho: true });
 }
 

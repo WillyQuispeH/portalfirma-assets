@@ -5,7 +5,7 @@
 //    el historial). Vale también para los leads de WhatsApp.
 //  · GET /whatsapp/observador · PUT /whatsapp/observador { activo?, canales?, ia?, diasInicio?, autorizado? } ·
 //    POST /whatsapp/observador/revisar («revisar ahora»).
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument --
+/* eslint-disable @typescript-eslint/no-unsafe-assignment --
    los datos del lead son JSON de la app */
 import {
   BadRequestException,
@@ -66,7 +66,6 @@ export const CFG_OBS = {
   diasInicio: 30,
 };
 const CADA_MS = 8_000; // la ronda salta lo que no cambió (marca), así que es barata: el mensaje se anota al tiro
-
 
 const configurarEsquema = z.object({
   activo: z.boolean().optional(),
@@ -381,10 +380,21 @@ export class ObservadorService {
         // lo antiguo que se trae al activar no se reenvía
         if ((canal === 'instagram' || canal === 'facebook') && r.claves.length && (ajustesWa?.leadsActivo ?? true)) {
           const frescos = ms
-            .filter((m) => m.direccion === 'entrante' && r.claves.includes('wc' + m.id) && Date.now() - new Date(m.fecha).getTime() < 30 * 60_000)
-            .map((m) => m.texto.trim() || (m.adjuntos.length ? '📎 Envió un archivo (míralo en la conversación de wechatia)' : ''));
+            .filter(
+              (m) =>
+                m.direccion === 'entrante' &&
+                r.claves.includes('wc' + m.id) &&
+                Date.now() - new Date(m.fecha).getTime() < 30 * 60_000,
+            )
+            .map(
+              (m) =>
+                m.texto.trim() ||
+                (m.adjuntos.length ? '📎 Envió un archivo (míralo en la conversación de wechatia)' : ''),
+            );
           if (frescos.length)
-            await this.puente.entranteCanal(wa, corredoraId, l.id, canal, frescos).catch((e) => this.log.warn(`puente ${canal}: ${(e as Error).message}`));
+            await this.puente
+              .entranteCanal(wa, corredoraId, l.id, canal, frescos)
+              .catch((e) => this.log.warn(`puente ${canal}: ${(e as Error).message}`));
         }
         if (nuevo) resumen.nuevos++;
         resumen.mensajes += r.agregados;

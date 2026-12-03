@@ -46,16 +46,20 @@ function traducir(e) {
   return e;
 }
 /** una llamada a KONVER → { status, json } (los 4xx vuelven tal cual) */
-async function llamada(metodo, ruta, cuerpo) {
+async function llamada(metodo, ruta, cuerpo, contexto) {
   if (!enApi()) throw sinCuentaAsset();
+  let r;
   try {
-    const r = await asset().llamar('POST', '/konver/api', { metodo, ruta, ...(cuerpo !== undefined ? { cuerpo } : {}) }, 95_000);
-    return { status: r.status, json: r.cuerpo };
+    r = await asset().llamar('POST', '/konver/api', { metodo, ruta, ...(cuerpo !== undefined ? { cuerpo } : {}), ...(contexto ? { contexto } : {}) }, 95_000);
   } catch (e) { throw traducir(e); }
+  // lo que hace un corredor en Portal Inmobiliario espera al administrador (api/src/conexiones/aprobaciones-pi.ts)
+  if (r.status === 202 && r.cuerpo?.pendiente) throw err(r.cuerpo.mensaje || 'Quedó pendiente: el administrador debe aprobarlo.', PENDIENTE, { por: r.cuerpo.por || '' });
+  return { status: r.status, json: r.cuerpo };
 }
+const PENDIENTE = 'PENDIENTE_APROBACION';
 const CODIGOS = { mercadolibre_no_conectado: 'ML_LOGIN', toctoc_no_conectado: 'TT_LOGIN', cuenta_suspendida: 'KV_SUSPENDIDA' };
-async function api(metodo, ruta, cuerpo, quien = 'KONVER') {
-  const r = await llamada(metodo, ruta, cuerpo);
+async function api(metodo, ruta, cuerpo, quien = 'KONVER', contexto) {
+  const r = await llamada(metodo, ruta, cuerpo, contexto);
   if (r.status >= 400) {
     const cod = r.json?.detail?.error;
     if (r.status === 401) throw err('KONVER rechazó la llave de la corredora: revísala en Integraciones.', 'NO_APP');
@@ -254,8 +258,8 @@ function quitarAviso(propId, portal, op, texto) {
   return inmo.parchear(propId, (p) => { if (p.portales?.[portal]) { delete p.portales[portal][op]; if (!Object.keys(p.portales[portal]).length) delete p.portales[portal]; } }, texto);
 }
 /** POST /v1/propiedades a un destino: el resultado de ese destino (o error con el motivo del portal) */
-async function enviar(cuerpo, destino) {
-  const r = await llamada('POST', '/v1/propiedades', { ...cuerpo, destinos: [destino] });
+async function enviar(cuerpo, destino, contexto) {
+  const r = await llamada('POST', '/v1/propiedades', { ...cuerpo, destinos: [destino] }, contexto);
   const d = r.json?.destinos?.[destino];
   const quien = destino === 'toctoc' ? TOCTOC : PORTAL;
   if (d?.publicado) return d;
@@ -263,38 +267,82 @@ async function enviar(cuerpo, destino) {
   if (r.status >= 400) throw err(`${quien}: ${motivo(r.json, r.status)}`, 'KV_' + r.status, { kv: r.json });
   throw err(`${quien} no confirmó la publicación.`);
 }
-async function publicar(propId, op, opts = {}) {
+async function publicarPI(propId, op, opts = {}) {
   if (opts.tituloPortal !== undefined || opts.barrio !== undefined) inmo.parchear(propId, (p) => { if (opts.tituloPortal !== undefined) p.tituloPortal = String(opts.tituloPortal).trim(); if (opts.barrio !== undefined) p.portalBarrio = opts.barrio; });
   const p0 = inmo.obtener(propId);
-  if (p0.portales?.pi?.[op]?.itemId && p0.portales.pi[op].status !== 'closed') return actualizar(propId, op); // repetir el POST crearía otro aviso
+  if (p0.portales?.pi?.[op]?.itemId && p0.portales.pi[op].status !== 'closed') return actualizarPI(propId, op); // repetir el POST crearía otro aviso
   const r = await revisar(propId, op, opts);
   if (r.errores.length) throw err(r.errores.join(' '), 'ML_REVISAR', { errores: r.errores });
-  const d = await enviar(r.payload, 'portal_inmobiliario');
+  const d = await enviar(r.payload, 'portal_inmobiliario', { propiedadId: propId, op });
   remotoEn = 0; // el paquete cambió
   return guardarAviso(propId, 'pi', op, { itemId: d.id, permalink: https(d.url), status: d.estado || 'active', tipoAviso: d.tipo_publicacion || r.tipoAviso, referencia: r.payload.referencia, publicado: hoy(), error: null, via: 'konver', ...enPI(d) }, `Publicada en ${PORTAL} (${OP_TXT[op]}): ${d.id}`);
 }
-async function actualizar(propId, op) {
+async function actualizarPI(propId, op) {
   const p = inmo.obtener(propId); const a = p.portales?.pi?.[op]; if (!a?.itemId) throw err('Esta propiedad no tiene aviso en Portal Inmobiliario.');
   const x = await armar(p, op, ['portal_inmobiliario']);
   const graves = x.errores.filter((e) => !/región|número en la dirección|comuna/.test(e)); // la ubicación no se cambia con PATCH
   if (graves.length) throw err(graves.join(' '), 'ML_REVISAR', { errores: graves });
   const { titulo, descripcion, precio, fotos, contacto } = x.cuerpo;
-  const it = await api('PATCH', `/v1/portal-inmobiliario/propiedades/${a.itemId}`, { titulo, descripcion, precio, fotos, contacto }, PORTAL);
+  const it = await api('PATCH', `/v1/portal-inmobiliario/propiedades/${a.itemId}`, { titulo, descripcion, precio, fotos, contacto }, PORTAL, { propiedadId: propId, op });
   return guardarAviso(propId, 'pi', op, { status: it?.estado || a.status, permalink: https(it?.url) || a.permalink, error: null, ...enPI(it) }, `Aviso de ${PORTAL} actualizado (${OP_TXT[op]})`);
 }
 const ACCION_ESTADO = { active: 'activar', paused: 'pausar', closed: 'finalizar' };
-async function cambiarEstado(propId, op, status, motivoTxt) {
+async function cambiarEstadoPI(propId, op, status, motivoTxt) {
   const a = inmo.obtener(propId).portales?.pi?.[op]; if (!a?.itemId) throw err('Esta propiedad no tiene aviso en Portal Inmobiliario.');
   if (!ACCION_ESTADO[status]) throw err('Estado no válido.');
-  const it = await api('POST', `/v1/portal-inmobiliario/propiedades/${a.itemId}/${ACCION_ESTADO[status]}`, undefined, PORTAL);
+  const it = await api('POST', `/v1/portal-inmobiliario/propiedades/${a.itemId}/${ACCION_ESTADO[status]}`, undefined, PORTAL, { propiedadId: propId, op });
   return guardarAviso(propId, 'pi', op, { status: it?.estado || status, pausadoPorEstado: status === 'paused' && !!motivoTxt }, `Aviso de ${PORTAL} ${ESTADO_TXT[status]} (${OP_TXT[op]})${motivoTxt ? ': ' + motivoTxt : ''}`);
 }
 /** KONVER no borra avisos: se finaliza (definitivo) y se quita de Asset */
-async function eliminar(propId, op) {
+async function eliminarPI(propId, op) {
   const a = inmo.obtener(propId).portales?.pi?.[op]; if (!a) throw err('Esta propiedad no tiene aviso en Portal Inmobiliario.');
-  if (a.itemId && a.status !== 'closed') await api('POST', `/v1/portal-inmobiliario/propiedades/${a.itemId}/finalizar`, undefined, PORTAL);
+  if (a.itemId && a.status !== 'closed') await api('POST', `/v1/portal-inmobiliario/propiedades/${a.itemId}/finalizar`, undefined, PORTAL, { propiedadId: propId, op });
   inmo.parchear(propId, (p) => { if (p.portales?.pi) { delete p.portales.pi[op]; if (!Object.keys(p.portales.pi).length) delete p.portales.pi; } }, `Aviso de ${PORTAL} finalizado y quitado de Asset (${OP_TXT[op]})`);
   return { borrado: false };
+}
+
+// ---------- aprobación del administrador: lo que un corredor hace en Portal Inmobiliario queda pendiente ----------
+// La marca vive en la propiedad (portales.pi[op].pendientes[acción] = { en, por }) y la pone y quita esta app (como todo
+// cambio de los avisos). Aprobar = que el administrador haga esa misma acción («Aprobar» en la ficha, o el botón de siempre):
+// al resultar se quita la marca y el servidor avisa al corredor. Rechazar: rechazarAprobacion.
+const ACC_TXT = { publicar: 'publicar', actualizar: 'actualizar el aviso', pausar: 'pausar el aviso', activar: 'reactivar el aviso', finalizar: 'finalizar el aviso' };
+const ACC_ESTADO = { paused: 'pausar', active: 'activar', closed: 'finalizar' };
+function quitarPendiente(p, op, accion) {
+  const a = p.portales?.pi?.[op]; if (!a?.pendientes?.[accion]) return;
+  delete a.pendientes[accion]; if (!Object.keys(a.pendientes).length) delete a.pendientes;
+  if (!Object.keys(a).filter((k) => k !== 'actualizado').length) delete p.portales.pi[op];
+}
+async function conAprobacion(propId, op, accion, fn) {
+  let r;
+  try { r = await fn(); } catch (e) {
+    if (e.code !== PENDIENTE) throw e;
+    inmo.parchear(propId, (p) => { p.portales ||= {}; p.portales.pi ||= {}; const a = (p.portales.pi[op] ||= {}); a.pendientes = { ...(a.pendientes || {}), [accion]: { en: hoy(), por: e.por || '' } }; }, `Pedido al administrador: ${ACC_TXT[accion]} en ${PORTAL} (${OP_TXT[op]})`);
+    return { pendiente: true, mensaje: e.message };
+  }
+  if (r?.pendiente) return r;
+  if (inmo.obtener(propId)?.portales?.pi?.[op]?.pendientes?.[accion]) {   // lo hizo el administrador: la solicitud queda aprobada
+    inmo.parchear(propId, (p) => quitarPendiente(p, op, accion));
+    asset().llamar('POST', '/konver/aprobaciones/resolver', { propiedadId: propId, op, accion, aprobada: true }).catch(() => null);
+  }
+  return r;
+}
+const publicar = (propId, op, opts) => conAprobacion(propId, op, 'publicar', () => publicarPI(propId, op, opts));
+const actualizar = (propId, op) => conAprobacion(propId, op, 'actualizar', () => actualizarPI(propId, op));
+const cambiarEstado = (propId, op, status, motivoTxt) => conAprobacion(propId, op, ACC_ESTADO[status] || 'actualizar', () => cambiarEstadoPI(propId, op, status, motivoTxt));
+const eliminar = (propId, op) => conAprobacion(propId, op, 'finalizar', () => eliminarPI(propId, op));
+/** el administrador rechaza lo que pidió un corredor: se quita la marca y al corredor le llega el aviso */
+async function rechazarAprobacion(propId, op, accion) {
+  await asset().llamar('POST', '/konver/aprobaciones/resolver', { propiedadId: propId, op, accion, aprobada: false });
+  inmo.parchear(propId, (p) => quitarPendiente(p, op, accion), `Rechazado: ${ACC_TXT[accion] || accion} en ${PORTAL} (${OP_TXT[op]})`);
+  return { ok: true };
+}
+/** «Aprobar» en la ficha: hace la acción pedida con los permisos del administrador */
+function aprobarAprobacion(propId, op, accion) {
+  if (accion === 'publicar') return publicar(propId, op, {});
+  if (accion === 'actualizar') return actualizar(propId, op);
+  const st = { pausar: 'paused', activar: 'active', finalizar: 'closed' }[accion];
+  if (!st) throw err('Acción desconocida.');
+  return cambiarEstado(propId, op, st);
 }
 
 // ---------- TOCTOC: publicar (la referencia es su llave: repetir actualiza) y despublicar ----------
@@ -323,9 +371,9 @@ async function reaccionar(antes, p) {
     const a = p.portales.pi[op]; if (!a?.itemId || a.status === 'closed') continue;
     const k = op === 'venta' ? 'estadoVenta' : 'estadoArriendo'; const e0 = antes[k], e1 = p[k];
     try {
-      if (e0 !== e1 && FUERA.includes(e1) && a.status === 'active') { await cambiarEstado(p.id, op, 'paused', `la propiedad quedó ${String(e1).replace('_', ' ')}`); out.push(`Aviso de ${op} pausado en Portal Inmobiliario.`); continue; }
-      if (e0 !== e1 && e1 === 'disponible' && a.status === 'paused' && a.pausadoPorEstado) { await cambiarEstado(p.id, op, 'active'); out.push(`Aviso de ${op} reactivado en Portal Inmobiliario.`); continue; }
-      if (a.status === 'active' && CAMPOS_AVISO.some((c) => JSON.stringify(antes[c]) !== JSON.stringify(p[c]))) { await actualizar(p.id, op); out.push(`Aviso de ${op} actualizado en Portal Inmobiliario.`); }
+      if (e0 !== e1 && FUERA.includes(e1) && a.status === 'active') { const r = await cambiarEstado(p.id, op, 'paused', `la propiedad quedó ${String(e1).replace('_', ' ')}`); out.push(r?.pendiente ? `Pausar el aviso de ${op} en Portal Inmobiliario quedó pendiente del administrador.` : `Aviso de ${op} pausado en Portal Inmobiliario.`); continue; }
+      if (e0 !== e1 && e1 === 'disponible' && a.status === 'paused' && a.pausadoPorEstado) { const r = await cambiarEstado(p.id, op, 'active'); out.push(r?.pendiente ? `Reactivar el aviso de ${op} en Portal Inmobiliario quedó pendiente del administrador.` : `Aviso de ${op} reactivado en Portal Inmobiliario.`); continue; }
+      if (a.status === 'active' && CAMPOS_AVISO.some((c) => JSON.stringify(antes[c]) !== JSON.stringify(p[c]))) { const r = await actualizar(p.id, op); out.push(r?.pendiente ? `Actualizar el aviso de ${op} en Portal Inmobiliario quedó pendiente del administrador.` : `Aviso de ${op} actualizado en Portal Inmobiliario.`); }
     } catch (e) { guardarAviso(p.id, 'pi', op, { error: e.message }); out.push(`No se pudo actualizar el aviso de ${op}: ${e.message}`); }
   }
   if (p.portales?.toctoc && toctocOk()) for (const op of ['venta', 'arriendo']) {
@@ -367,8 +415,9 @@ async function sincronizar() {
       if (it?.estado && it.estado !== x.a.status) guardarAviso(x.p.id, 'pi', x.op, { status: it.estado, permalink: https(it.url) || x.a.permalink, ...enPI(it) }, `Portal Inmobiliario informa aviso ${ESTADO_TXT[it.estado] || it.estado} (${x.op})`);
       else if (it && typeof it.en_portal_inmobiliario === 'boolean' && it.en_portal_inmobiliario !== x.a.enPI) guardarAviso(x.p.id, 'pi', x.op, enPI(it));
     }
-    // avisos de la cuenta que la app aún no tenía (publicados fuera de Asset o en otro equipo): se vinculan por código
-    vinculados = vincularAvisos(existentesDe([...vistos.values()]));
+    // avisos de la cuenta que la app aún no tenía (publicados fuera de Asset, desde Convecta u otro equipo): se vinculan por código
+    const items = [...vistos.values()];
+    vinculados = vincularAvisos(existentesDe(items, await codigosPI(items)));
   }
   const leads = await traerLeads();
   inmo.guardarConfig({ ml: { ...(inmo.config().ml || {}), ultimaSync: hoy() } });
@@ -402,14 +451,41 @@ async function traerLeads() {
 }
 
 // ---------- avisos que la corredora ya tiene en Portal Inmobiliario ----------
-async function avisosExistentes() { return existentesDe(await listaPI('active')); }
-function existentesDe(items) {
-  const ya = new Set(); for (const p of inmo.todas()) for (const op of ['venta', 'arriendo']) if (p.portales?.pi?.[op]?.itemId) ya.add(p.portales.pi[op].itemId);
+async function avisosExistentes() { const items = await listaPI('active'); return existentesDe(items, await codigosPI(items)); }
+const yaVinculados = () => { const ya = new Set(); for (const p of inmo.todas()) for (const op of ['venta', 'arriendo']) if (p.portales?.pi?.[op]?.itemId) ya.add(p.portales.pi[op].itemId); return ya; };
+/**
+ * Avisos sin referencia (publicados desde Convecta u otro sistema): el código de la propiedad viene en el detalle del aviso
+ * (atributo PROPERTY_CODE, el número de Convecta de la CV-xxxx) y la operación en OPERATION. Se piden una sola vez por aviso
+ * y quedan guardados en la configuración (konver.codigosPI), así el botón «Actualizar» no los vuelve a pedir.
+ */
+async function codigosPI(items) {
+  const cfg = inmo.config().konver || {};
+  const cache = { ...(cfg.codigosPI || {}) };
+  const ya = yaVinculados();
+  const pendientes = items.filter((it) => !it.referencia && !ya.has(it.id) && !(it.id in cache));
+  let cambio = false;
+  for (let i = 0; i < pendientes.length; i += 4) {
+    await Promise.all(pendientes.slice(i, i + 4).map(async (it) => {
+      const r = await llamada('GET', `/v1/portal-inmobiliario/propiedades/${it.id}`).catch(() => null);
+      const at = r && r.status < 400 ? r.json?.atributos : null;
+      if (!at || !Object.keys(at).length) return; // el portal no respondió bien: se reintenta en la próxima sincronización
+      const op = /^venta$/i.test(at.OPERATION || '') ? 'venta' : /^arriendo/i.test(at.OPERATION || '') ? 'arriendo' : null;
+      cache[it.id] = { cod: at.PROPERTY_CODE ? String(at.PROPERTY_CODE).trim() : null, op };
+      cambio = true;
+    }));
+  }
+  if (cambio) inmo.guardarConfig({ konver: { ...(inmo.config().konver || {}), codigosPI: cache } });
+  return new Map(Object.entries(cache));
+}
+function existentesDe(items, codigos = new Map()) {
+  const ya = yaVinculados();
   const props = inmo.todas();
   return items.filter((it) => !ya.has(it.id)).map((it) => {
-    const ref = String(it.referencia || ''); const m = ref.match(/^(.*)-(V|A)$/); const cod = m ? m[1] : ref;
-    const p = cod && props.find((q) => norm(q.codigo) === norm(cod) || (q.origen?.externo != null && norm(q.origen.externo) === norm(cod)));
-    const op = m ? (m[2] === 'V' ? 'venta' : 'arriendo') : p ? (p.venta && !p.arriendo ? 'venta' : p.arriendo && !p.venta ? 'arriendo' : 'venta') : null;
+    const ref = String(it.referencia || ''); const m = ref.match(/^(.*)-(V|A)$/);
+    const extra = !ref ? codigos.get(it.id) : null;
+    const cod = m ? m[1] : ref || extra?.cod || '';
+    const p = cod && props.find((q) => norm(q.codigo) === norm(cod) || norm(q.codigo) === norm('CV-' + cod) || (q.origen?.externo != null && norm(q.origen.externo) === norm(cod)));
+    const op = m ? (m[2] === 'V' ? 'venta' : 'arriendo') : extra?.op || (p ? (p.venta && !p.arriendo ? 'venta' : p.arriendo && !p.venta ? 'arriendo' : 'venta') : null);
     return { itemId: it.id, estado: it.estado, enPI: it.en_portal_inmobiliario, creado: it.creado || null, titulo: it.titulo, permalink: https(it.url), precio: it.precio, moneda: it.moneda, codigo: cod, op, propId: p?.id || null, propTitulo: p?.titulo || null };
   });
 }
@@ -438,6 +514,6 @@ async function metricas() { return null; }
 
 module.exports = {
   metricas, tokensOk, toctocOk, conectada, estado, conectar, desconectar, revisar, publicar, actualizar, cambiarEstado, eliminar, reaccionar, sincronizar, traerLeads,
-  avisosExistentes, vincularAvisos, barrios, guardarContacto, paquetes, guardarLlave, quitarLlave, toctocConectar, toctocDesconectar, toctocPublicar, toctocRetirar,
+  aprobarAprobacion, rechazarAprobacion, avisosExistentes, vincularAvisos, barrios, guardarContacto, paquetes, guardarLlave, quitarLlave, toctocConectar, toctocDesconectar, toctocPublicar, toctocRetirar,
   _armar: armar, _calleNumero: calleNumero, _referencia: referencia, _motivo: motivo, _norm: norm, _whatsapp: (n) => { const t = telefono(n); return t ? { country_code2: '56', phone2: t.slice(3) } : null; },
 };

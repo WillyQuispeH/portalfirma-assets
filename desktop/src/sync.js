@@ -18,8 +18,8 @@ let running = null;
 function init() {}
 
 // la copia guardada solo vale si vino de la API de integración: lo que dejó otra fuente (MCP, sesión personal) no se muestra
-const vacia = () => ({ items: {}, details: {}, lastSync: null, phone: '', mode: 'integracion' });
-const cache = () => { const c = store.get('opsCache'); return c && c.mode === 'integracion' ? c : vacia(); };
+const vacia = () => ({ items: {}, details: {}, lastSync: null, phone: '', mode: 'integracion2' }); // integracion2 (2026-12-02): cada corredor ve solo sus operaciones; la copia anterior se descarta
+const cache = () => { const c = store.get('opsCache'); return c && c.mode === 'integracion2' ? c : vacia(); };
 const save = (c) => store.set('opsCache', c);
 
 // Teléfono con el que se buscan las operaciones: el que el usuario escribió aquí o, si no, el de su cuenta de Asset
@@ -70,10 +70,9 @@ async function listRange(phone, start, end, depth = 0) {
   return ops;
 }
 
-// Con la API de integración de Portalfirma (getAll): TODAS las operaciones de la empresa, sin teléfono. getAll solo trae el proceso,
-// la fecha y cuántos firman: el nombre, la etapa y quién firmó salen del detalle (getByOperation), que se pide de a pocos y queda en
-// caché. Devuelve null si getAll todavía está en mantenimiento: ahí sigue el listado por teléfono (también por la API).
-const GENERICO = /^(Operación \d+|Documento)$/;
+// Con la API de integración de Portalfirma (getAll): las operaciones de la empresa (el corredor, solo las suyas: el servidor manda su
+// userId), sin teléfono. getAll trae nombre, etapa y firmantes; el detalle (getByOperation) se pide SOLO al abrir una operación. Devuelve null si getAll todavía está en mantenimiento: ahí sigue el listado por teléfono (también por la API).
+const GENERICO = /^(Operación \d+|Documento|generic[o]?)$/i;
 async function integracionSync(full) {
   let c = cache();
   const now = Date.now(); const from = !full && c.lastSync ? new Date(c.lastSync).getTime() - 45 * DAY : now - YEARS_BACK * 365 * DAY;
@@ -90,17 +89,16 @@ async function integracionSync(full) {
       const stage = o.sinEnviar ? 'draft' : conDatos ? (o.estado || 'process') : prev?.stage === 'draft' ? 'process' : prev?.stage || 'process';
       const sig = conDatos && o.firmantes ? Array.from({ length: o.firmantes }, (_, k) => ({ signed: k < (o.firmaron || 0) })) : prev?.sig;
       c.items[n] = { name: `Operación ${n}`, ...prev, stage, operation: n, contractId: o.contractId || prev?.contractId || '', created: o.creado || prev?.created || '', signersCount: o.firmantes,
-        ...(conDatos ? { ...(o.nombre ? { name: o.nombre } : {}), updated: o.actualizado || prev?.updated || '', legalized: !!o.legalizado, ...(sig ? { sig } : {}) } : {}) };
+        ...(conDatos ? { ...(o.nombre && !GENERICO.test(o.nombre) ? { name: o.nombre } : {}), updated: o.actualizado || prev?.updated || '', legalized: !!o.legalizado, ...(sig ? { sig } : {}) } : {}),
+        // el nombre según Asset (Portalfirma guarda «generic»): manda sobre el de Portalfirma
+        ...(o.documento ? { name: o.documento } : {}) };
     }
   }
   if (full) for (const n of Object.keys(c.items)) if (!vistas.has(Number(n)) && !c.items[n].local) { delete c.items[n]; delete c.details[n]; }
   // lo enviado desde esta app también aparece (aunque Portalfirma todavía no lo liste)
   for (const h of historial()) { const n = Number(String(h.operation ?? '').replace(/\D/g, '')); if (!n || c.items[n]) continue; c.items[n] = { operation: n, name: h.name || 'Documento', stage: 'process', created: h.date, updated: h.date, local: true }; }
   c.fuente = 'empresa'; c.motivoFuente = ''; c.lastSync = new Date().toISOString(); save(c);
-  // el detalle de las más recientes (y de las que siguen en curso): da nombre, etapa y firmas; el resto se pide al abrirlas
-  const pend = Object.values(c.items).filter((it) => !it.local && it.stage !== 'draft' && !(it.sig && !GENERICO.test(it.name || '')) && (GENERICO.test(it.name || '') || !c.details[it.operation] || (c.details[it.operation].d.status !== 'finalized' && Date.now() - c.details[it.operation].t > DETAIL_TTL)))
-    .sort((a, b) => String(b.created).localeCompare(String(a.created))).slice(0, 40);
-  for (let i = 0; i < pend.length; i += 4) await Promise.all(pend.slice(i, i + 4).map((it) => detail(it.operation, { refresh: true }).catch(() => null)));
+  // sin pedir el detalle de cada operación (getByOperation): getAll ya trae etapa y firmantes; el detalle se pide solo al abrir una
   return { ...list(), found: vistas.size };
 }
 
@@ -118,7 +116,7 @@ async function sync({ full = false } = {}) {
       for (const o of await listRange(phone, s, e)) {
         if (o?.operation == null) continue; found++;
         const prev = c.items[o.operation];
-        const item = { operation: Number(o.operation), contractId: o.contract_id || prev?.contractId || '', stage: o.stage || prev?.stage || '', name: o.document_name || prev?.name || 'Documento',
+        const item = { operation: Number(o.operation), contractId: o.contract_id || prev?.contractId || '', stage: o.stage || prev?.stage || '', name: o.documento || (GENERICO.test(o.document_name || '') ? '' : o.document_name) || prev?.name || 'Documento',
           created: o.createdAt || o.created_at || o.createdDateAt || prev?.created || '', updated: o.updatedAt || o.updated_at || o.updatedDateAt || prev?.updated || '' };
         if (prev && (prev.updated !== item.updated || prev.stage !== item.stage)) delete c.details[o.operation]; // cambió: el detalle se vuelve a pedir
         c.items[o.operation] = { ...prev, ...item };
@@ -141,7 +139,7 @@ function list() {
   const c = cache();
   const hist = Object.fromEntries(historial().filter((h) => h && h.operation).map((h) => [Number(h.operation), h]));
   const base = { ...c.items }; for (const [n, h] of Object.entries(hist)) if (!base[n]) base[n] = { operation: Number(n), name: h.name || 'Documento', stage: 'process', created: h.date, updated: h.date, local: true };   // recién enviado desde Asset
-  const items = Object.values(base).map((it) => { const h = hist[it.operation]; return { ...it, ...apiSummary(it), ...summary(c.details[it.operation]?.d), ...(h?.propId || h?.origen ? { asset: { propId: h.propId || null, negocioId: h.negocioId || null, origen: h.origen || null, firmantes: h.firmantes || [], tipoFirma: h.tipoFirma || null, tramite: h.tramite || null } } : {}) }; })
+  const items = Object.values(base).map((it) => { const h = hist[it.operation]; return { ...it, ...summary(c.details[it.operation]?.d), ...apiSummary(it), ...(h?.propId || h?.origen ? { asset: { propId: h.propId || null, negocioId: h.negocioId || null, origen: h.origen || null, firmantes: h.firmantes || [], tipoFirma: h.tipoFirma || null, tramite: h.tramite || null } } : {}) }; })
     .sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created)));
   return { items, lastSync: c.lastSync, phone: telefono(), fuente: c.fuente || null, motivoFuente: c.motivoFuente || '' };
 }
@@ -171,7 +169,7 @@ async function detail(op, { refresh = false } = {}) {
   if (hit && fresh && !refresh) return { ...hit.d, versions: versions(hit.d), cached: true };
   const d = detalleDeApi(await requiereApi('GET', '/portalfirma-api/operacion/' + n));
   c.details[n] = { t: Date.now(), d };
-  if (c.items[n]) Object.assign(c.items[n], { stage: d.status === 'finalized' || (d.source === 'integracion' && d.status) ? d.status : c.items[n].stage, updated: d.updatedDateAt || c.items[n].updated, ...(GENERICO.test(c.items[n].name || '') && nombreDe(d) ? { name: nombreDe(d) } : {}) });
+  if (c.items[n]) Object.assign(c.items[n], { stage: d.status === 'finalized' || (d.source === 'integracion' && d.status) ? d.status : c.items[n].stage, updated: d.updatedDateAt || c.items[n].updated, ...(GENERICO.test(c.items[n].name || '') && nombreDe(d) && !GENERICO.test(nombreDe(d)) ? { name: nombreDe(d) } : {}) });
   else c.items[n] = { operation: n, name: (d.files || []).find((f) => !/^(original|legaliz|protocol)/i.test(f.fileName))?.fileName || `Operación ${n}`, stage: d.status, created: d.createdDateAt, updated: d.updatedDateAt };
   save(c);
   return { ...d, versions: versions(d) };

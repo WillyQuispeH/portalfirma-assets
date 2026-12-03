@@ -10,11 +10,12 @@ import ErrorMessage from "@/components/ui/ErrorMessage";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import VisorConversacion from "@/components/functional/VisorConversacion";
+import IntegracionesUsuario from "@/components/functional/IntegracionesUsuario";
 import { rutaReportar } from "@/utils/incidencias";
 import type { TModuloInc } from "@/store/interfaces/soporte.interface";
 
-type TTab = "conversaciones" | "whatsapp" | "acciones";
-const TABS: [TTab, string][] = [["conversaciones", "Conversaciones en la app"], ["whatsapp", "WhatsApp"], ["acciones", "Acciones del Agente"]];
+type TTab = "conversaciones" | "whatsapp" | "acciones" | "integraciones";
+const TABS: [TTab, string][] = [["conversaciones", "Conversaciones en la app"], ["whatsapp", "WhatsApp"], ["acciones", "Acciones del Agente"], ["integraciones", "Integraciones"]];
 
 function Detalle() {
   const q = useSearchParams();
@@ -27,7 +28,7 @@ function Detalle() {
   const base = `/usuario?u=${usuarioId}&n=${encodeURIComponent(nombre)}&c=${corredoraId}&cn=${encodeURIComponent(corredora)}`;
   const reportar = (d: { titulo?: string; modulo?: TModuloInc; enlace?: string }) =>
     rutaReportar({ ...d, corredoraId, corredora, usuarioId, usuario: nombre, enlace: d.enlace ?? `${base}&t=${tab}` });
-  const { conversaciones, conversacion, hilos, acciones, onLoading, error, soporteConversaciones, soporteConversacion, soporteHilos, soporteAcciones } = useSoporte();
+  const { conversaciones, conversacion, hilos, acciones, onLoading, error, soporteConversaciones, soporteConversacion, soporteHilos, soporteAcciones, soporteIntegracionesUsuario } = useSoporte();
 
   /** vuelve a pedir lo de la pestaña abierta (y la conversación elegida, si hay) */
   const recargar = () => {
@@ -36,6 +37,7 @@ function Detalle() {
       void soporteConversaciones(usuarioId);
       if (cv) void soporteConversacion(usuarioId, cv);
     } else if (tab === "whatsapp") void soporteHilos(usuarioId);
+    else if (tab === "integraciones") void soporteIntegracionesUsuario(usuarioId);
     else void soporteAcciones(usuarioId);
   };
 
@@ -43,7 +45,7 @@ function Detalle() {
     if (!usuarioId) return;
     if (tab === "conversaciones") void soporteConversaciones(usuarioId);
     else if (tab === "whatsapp") void soporteHilos(usuarioId);
-    else void soporteAcciones(usuarioId);
+    else if (tab === "acciones") void soporteAcciones(usuarioId);
   }, [usuarioId, tab, soporteConversaciones, soporteHilos, soporteAcciones]);
   useEffect(() => { if (usuarioId && cv && tab === "conversaciones") void soporteConversacion(usuarioId, cv); }, [usuarioId, cv, tab, soporteConversacion]);
 
@@ -109,6 +111,8 @@ function Detalle() {
           ))}
         </div>
       )}
+
+      {tab === "integraciones" && <IntegracionesUsuario usuarioId={usuarioId} />}
 
       {tab === "acciones" && (
         <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">

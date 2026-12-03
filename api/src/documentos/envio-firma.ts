@@ -2,12 +2,29 @@
 // corredora ingresa sus credenciales en Integraciones). Lo usan todos los documentos de Asset.
 // Dónde va cada firma: si quien envía las ubicó arrastrándolas en el PDF (PUT /v1/firmas-posiciones/:plantilla, que guarda
 // las posiciones hasta el próximo envío de esa plantilla), se usan esas; si no, Portalfirma agrega una página de firmas al final.
-import { BadGatewayException, Body, ConflictException, Controller, Delete, Injectable, Logger, Param, Post, Put } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Injectable,
+  Logger,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { ZodPipe } from '../comun/zod.pipe';
-import { PortalfirmaApiService, partirNombre, type EnlaceFirmante, type FirmanteApi } from '../conexiones/portalfirma-api';
+import {
+  PortalfirmaApiService,
+  partirNombre,
+  type EnlaceFirmante,
+  type FirmanteApi,
+} from '../conexiones/portalfirma-api';
 import { GoogleService, type IRefDrive } from '../conexiones/google';
 import { configFirma, type TipoFirma } from './plantillas-doc';
 
@@ -64,16 +81,21 @@ export function operacionDe(r: unknown): number | null {
 export const enlaceOperacion = (operacion: number | string) => `https://cliente.portalfirma.cl/c?o=${operacion}`;
 
 /** lo que el corredor puede pedirle al agente sobre un documento en firma (se le muestra al enviar y cuando pregunta qué puede hacer) */
-export const MENU_FIRMAS = (operacion?: number | string) => [
-  'Puedes pedirme, por ejemplo:',
-  `• «¿Cómo va la operación ${operacion ?? '11528'}?» → quién firmó y quién falta`,
-  '• «Reenvíale el link de firma a Juan» → se lo vuelvo a mandar a quien aún no firma',
-  '• «Mándame el link del documento original o del firmado» → el enlace para abrir o descargar el PDF',
-  '• «¿Qué documentos están pendientes de firma?» → todos los que siguen en curso',
-].join('\n');
+export const MENU_FIRMAS = (operacion?: number | string) =>
+  [
+    'Puedes pedirme, por ejemplo:',
+    `• «¿Cómo va la operación ${operacion ?? '11528'}?» → quién firmó y quién falta`,
+    '• «Reenvíale el link de firma a Juan» → se lo vuelvo a mandar a quien aún no firma',
+    '• «Mándame el link del documento original o del firmado» → el enlace para abrir o descargar el PDF',
+    '• «¿Qué documentos están pendientes de firma?» → todos los que siguen en curso',
+  ].join('\n');
 
 /** «Orden de visita nº 11» → «ORDEN DE VISITA N.º 11» */
-const tituloDoc = (d: string) => d.toUpperCase().replace(/N[º°]\s*/g, 'N.º ').trim();
+const tituloDoc = (d: string) =>
+  d
+    .toUpperCase()
+    .replace(/N[º°]\s*/g, 'N.º ')
+    .trim();
 
 /**
  * El detalle de un envío a firmar para mostrárselo al corredor por WhatsApp, siempre en este orden:
@@ -107,7 +129,11 @@ export function resumenEnvio(o: {
  * Lo que cada documento enviado a firmar suma a la respuesta de su herramienta de WhatsApp: el bloque con los enlaces y la orden
  * de mostrarlo tal cual (los enlaces no se acortan ni se cambian). `extra`: lo propio del documento (p. ej. la visita agendada).
  */
-export const respuestaEnvio = (documento: string, r: { operacion: number; firmantes?: EnlaceFirmante[] }, extra?: string) => ({
+export const respuestaEnvio = (
+  documento: string,
+  r: { operacion: number; firmantes?: EnlaceFirmante[] },
+  extra?: string,
+) => ({
   detalleEnvio: resumenEnvio({ documento, operacion: r.operacion, firmantes: r.firmantes ?? [], extra }),
   instruccionRespuesta:
     'En tu respuesta al corredor copia TEXTUALMENTE el bloque «detalleEnvio», con el mismo orden y los mismos títulos (documento, estado, operación, FIRMANTES con el enlace de cada uno, SEGUIMIENTO DE LA OPERACIÓN y lo que sigue), sin cambiar ni acortar ningún enlace. No agregues otro resumen antes ni después. No menciones saldo ni cobros.',
@@ -148,7 +174,11 @@ export class EnvioFirmaService {
 
   guardarPosiciones(u: UsuarioToken, plantilla: string, posiciones: PosicionFirma[]) {
     this.pendientes.set(this.clave(u.sub, plantilla), { en: Date.now(), posiciones });
-    if (this.pendientes.size > 500) for (const k of this.pendientes.keys()) { this.pendientes.delete(k); break; }
+    if (this.pendientes.size > 500)
+      for (const k of this.pendientes.keys()) {
+        this.pendientes.delete(k);
+        break;
+      }
     return { ok: true, posiciones: posiciones.length };
   }
 
@@ -198,7 +228,14 @@ export class EnvioFirmaService {
     /** además de las firmas ubicadas, que Portalfirma agregue una página de firmas al final */
     paginaExtra?: boolean;
   }): Promise<
-    | { operacion: number; tipoFirma: TipoFirma; tramite: 'none' | 'legalization'; processId?: string; paginaFirmas?: boolean; firmantes: EnlaceFirmante[] }
+    | {
+        operacion: number;
+        tipoFirma: TipoFirma;
+        tramite: 'none' | 'legalization';
+        processId?: string;
+        paginaFirmas?: boolean;
+        firmantes: EnlaceFirmante[];
+      }
     | { error: string }
   > {
     try {
@@ -210,7 +247,10 @@ export class EnvioFirmaService {
           };
       const firmantes = o.plantilla ? o.firmantes.map((f) => ({ ...f, typeSign: cfg.tipoFirma })) : o.firmantes;
       const pos = o.posiciones?.length
-        ? firmantes.map((f, i) => o.posiciones!.find((x) => x.rut && rutLimpio(x.rut) === rutLimpio(f.rut)) ?? o.posiciones![i] ?? null)
+        ? firmantes.map(
+            (f, i) =>
+              o.posiciones!.find((x) => x.rut && rutLimpio(x.rut) === rutLimpio(f.rut)) ?? o.posiciones![i] ?? null,
+          )
         : this.tomarPosiciones(o.usuarioId, o.plantilla, firmantes);
       const ubicadas = !!pos && pos.every(Boolean);
       const lista: FirmanteApi[] = firmantes.map((f, i) => ({
@@ -220,14 +260,22 @@ export class EnvioFirmaService {
         telefono: f.phone || undefined,
         alias: f.alias,
         tipo: f.typeSign ?? 'simple',
-        ...(ubicadas ? { posicion: { pagina: pos![i]!.pagina, x: pos![i]!.x, y: pos![i]!.y } } : {}),
+        ...(ubicadas ? { posicion: { pagina: pos[i].pagina, x: pos[i].x, y: pos[i].y } } : {}),
       }));
+      const quien = o.usuarioId
+        ? await this.db.usuario.findFirst({
+            where: { id: o.usuarioId, corredoraId: o.corredoraId },
+            select: { id: true, email: true, nombre: true },
+          })
+        : null;
       const r = await this.pf.enviar(o.corredoraId, {
         pdf: o.bytes,
         firmantes: lista,
         protocolizar: cfg.tramite === 'legalization',
         paginaFirmas: !ubicadas,
         paginaExtra: !!o.paginaExtra,
+        documento: nombreDocumento(o.nombreArchivo),
+        ...(quien ? { usuario: quien } : {}),
       });
       if (r.operacion == null)
         return {
@@ -245,7 +293,14 @@ export class EnvioFirmaService {
           ref: o.drive,
         })
         .catch(() => null);
-      return { operacion: r.operacion, tipoFirma: cfg.tipoFirma, tramite: cfg.tramite, processId: r.processId, paginaFirmas: !ubicadas, firmantes: r.firmantes };
+      return {
+        operacion: r.operacion,
+        tipoFirma: cfg.tipoFirma,
+        tramite: cfg.tramite,
+        processId: r.processId,
+        paginaFirmas: !ubicadas,
+        firmantes: r.firmantes,
+      };
     } catch (e) {
       const m = (e as { response?: { codigo?: string } }).response;
       if (m?.codigo === 'NECESITA_CONEXION')
@@ -327,12 +382,16 @@ export class EnvioPdfController {
   ) {}
 
   @Post('pdf')
-  async pdf(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(enviarPdfEsquema)) b: z.infer<typeof enviarPdfEsquema>) {
+  async pdf(
+    @UsuarioActual() u: UsuarioToken,
+    @Body(new ZodPipe(enviarPdfEsquema)) b: z.infer<typeof enviarPdfEsquema>,
+  ) {
     if (!(await this.api.conectado(u.corredoraId)))
       throw new ConflictException({
         codigo: 'NECESITA_CONEXION',
         proveedor: 'portalfirma_api',
-        message: 'La corredora no tiene la API de Portalfirma conectada: el administrador debe ingresar las credenciales en Integraciones.',
+        message:
+          'La corredora no tiene la API de Portalfirma conectada: el administrador debe ingresar las credenciales en Integraciones.',
       });
     const r = await this.envio.enviar({
       corredoraId: u.corredoraId,
@@ -356,4 +415,26 @@ export class EnvioPdfController {
     if ('error' in r) throw new BadGatewayException(r.error);
     return { operacion: r.operacion, processId: r.processId ?? null, paginaFirmas: !!r.paginaFirmas };
   }
+}
+
+/** «Orden de visita PF-7001.pdf» → «Orden de visita PF-7001» (el nombre que se ve en el proceso de firma) */
+export function nombreDocumento(archivo: string) {
+  return String(archivo || '')
+    .replace(/\.pdf$/i, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** el PDF propio que subió el corredor en vez del que arma Asset (base64, hasta 20 MB); opcional en cada «enviar» */
+export const pdfPropioEsquema = z.string().min(100).max(28_000_000).optional();
+
+/** el PDF propio ya leído; undefined si no vino. Rechaza lo que no es un PDF */
+export function pdfPropio(b64?: string): Buffer | undefined {
+  if (!b64) return undefined;
+  const bytes = Buffer.from(b64, 'base64');
+  if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-')
+    throw new BadRequestException('El archivo que subiste no es un PDF.');
+  if (bytes.length > 20 * 1024 * 1024) throw new BadRequestException('El PDF supera los 20 MB.');
+  return bytes;
 }

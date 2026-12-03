@@ -19,7 +19,7 @@ import { UsuarioActual, type UsuarioToken } from '../auth/usuario-actual';
 import { buscarVisible } from '../comun/asignados';
 import { ActividadService } from '../comun/actividad.service';
 import { PdfService } from '../documentos/pdf.service';
-import { EnvioFirmaService, respuestaEnvio } from '../documentos/envio-firma';
+import { EnvioFirmaService, respuestaEnvio, pdfPropio, pdfPropioEsquema } from '../documentos/envio-firma';
 import { llenar } from '../documentos/plantilla';
 import { hoy } from '../whatsapp/comun';
 import { describir, dominioDe, perfilDe, unir } from '../documentos/comparecientes';
@@ -281,13 +281,15 @@ export class PromesaCompraventaService {
   }
 
   /** genera el PDF, lo envía a firmar al comprador y al/los vendedor(es) (cobra del saldo de Portalfirma) y lo registra */
-  async enviar(u: UsuarioToken, negocioId: string): Promise<Record<string, unknown>> {
+  async enviar(u: UsuarioToken, negocioId: string, propio?: Buffer): Promise<Record<string, unknown>> {
     const x = await this.armar(u, negocioId, true);
     if ('error' in x) return { error: x.error };
     const numero = await this.tomarNumero(u.corredoraId);
-    const bytes = await this.pdfs.pdf(
-      llenar(await this.plantillasDoc.html(u.corredoraId, 'promesa-compraventa'), x.vars(numero)),
-    );
+    const bytes =
+      propio ??
+      (await this.pdfs.pdf(
+        llenar(await this.plantillasDoc.html(u.corredoraId, 'promesa-compraventa'), x.vars(numero)),
+      ));
     const r = await this.envio.enviar({
       plantilla: 'promesa-compraventa',
       corredoraId: u.corredoraId,
@@ -331,7 +333,13 @@ export class PromesaCompraventaService {
             telefono: f.telefono,
             firmo: false,
           })),
-          datos: { formato: 'promesa_compraventa', hito: 'promesa', numero, tipoFirma: r.tipoFirma, tramite: r.tramite },
+          datos: {
+            formato: 'promesa_compraventa',
+            hito: 'promesa',
+            numero,
+            tipoFirma: r.tipoFirma,
+            tramite: r.tramite,
+          },
         },
         update: {},
       });
@@ -393,7 +401,7 @@ export class PromesaCompraventaService {
   }
 }
 
-const pedidoEsquema = z.object({ negocioId: z.string().trim().min(1).max(80) });
+const pedidoEsquema = z.object({ negocioId: z.string().trim().min(1).max(80), pdf: pdfPropioEsquema });
 
 @Controller('promesas-compraventa')
 export class PromesaCompraventaController {
@@ -408,6 +416,6 @@ export class PromesaCompraventaController {
   @Post('enviar')
   @HttpCode(200)
   enviar(@UsuarioActual() u: UsuarioToken, @Body(new ZodPipe(pedidoEsquema)) b: z.infer<typeof pedidoEsquema>) {
-    return this.s.enviar(u, b.negocioId);
+    return this.s.enviar(u, b.negocioId, pdfPropio(b.pdf));
   }
 }

@@ -81,6 +81,8 @@ const esquema = z.object({
   /** solo para el dictado de la app: Claude no transcribe audio, así que eso usa la transcripción de OpenAI.
    *  Sin esta clave, el dictado pide escribir o pegar la descripción. */
   OPENAI_CLAVE: z.string().optional(),
+  /** transcripción de audios (WhatsApp, dictado, actas) con AssemblyAI; si falta o falla, se usa OPENAI_CLAVE */
+  ASSEMBLYAI_CLAVE: z.string().optional(),
   /** app de Asset en Mercado Libre (Portal Inmobiliario); sin las dos, la integración no aparece */
   ML_CLIENT_ID: z.string().optional(),
   ML_CLIENT_SECRET: z.string().optional(),

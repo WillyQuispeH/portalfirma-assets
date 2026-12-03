@@ -17,9 +17,9 @@ function crear({ inmo }) {
       if (simulada()) return { ok: true, pdf: PDF_MINIMO, archivo: 'Mandato de venta (simulado).pdf', propiedad: '', propietarios: [] };
       return revisar(await api('POST', '/mandatos-venta/vista-previa', { propiedadId: String(propiedadId) }, ESPERA));
     },
-    async enviar({ propiedadId }) {
+    async enviar({ propiedadId, pdf }) {
       if (simulada()) return { ok: true, enviada: true, operacion: 920000 + Math.floor(Math.random() * 9999), numero: 1, indicacion: 'Mandato simulado (pruebas).', simulada: true };
-      const r = revisar(await api('POST', '/mandatos-venta/enviar', { propiedadId: String(propiedadId) }, ESPERA));
+      const r = revisar(await api('POST', '/mandatos-venta/enviar', { propiedadId: String(propiedadId), ...(pdf ? { pdf } : {}) }, ESPERA));
       try { await inmo.sincronizar(); } catch { /* se trae en la próxima sincronización */ }   // trae la firma que creó el servidor
       return r;
     },

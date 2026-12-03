@@ -10,7 +10,20 @@
 // Se guarda en registros › tipos_documento de cada corredora. Los tipos que corresponden a una plantilla de Asset (carta oferta,
 // mandatos, contrato…) NO duplican la firma: leen y escriben la de la plantilla (Configuración › Plantillas), así hay un solo lugar
 // donde se define cómo se firma cada documento.
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Injectable,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,22 +59,86 @@ interface Datos {
 
 /** los tipos con que parte cada corredora: los de las plantillas de Asset y unos pocos de uso corriente */
 export const TIPOS_POR_DEFECTO: { id: string; nombre: string; palabras: string[]; plantilla: string | null }[] = [
-  { id: 'orden-visita', nombre: 'Orden de visita', palabras: ['orden de visita', 'autorizacion de visita', 'visita a propiedades'], plantilla: 'orden-visita' },
-  { id: 'carta-oferta', nombre: 'Carta oferta', palabras: ['carta oferta', 'carta de oferta', 'oferta de compra', 'oferta de arriendo', 'oferta formal'], plantilla: 'carta-oferta' },
-  { id: 'contrato-arriendo', nombre: 'Contrato de arriendo', palabras: ['contrato de arriendo', 'contrato de arrendamiento', 'arriendo de inmueble'], plantilla: 'contrato-arriendo' },
-  { id: 'mandato-arriendo', nombre: 'Mandato de gestión de arriendo', palabras: ['mandato de arriendo', 'mandato de gestion de arriendo', 'mandato de corretaje de arriendo', 'encargo de arriendo'], plantilla: 'mandato-arriendo' },
-  { id: 'mandato-venta', nombre: 'Mandato de gestión de venta', palabras: ['mandato de venta', 'mandato de gestion de venta', 'mandato de corretaje de venta', 'encargo de venta'], plantilla: 'mandato-venta' },
-  { id: 'promesa-compraventa', nombre: 'Promesa de compraventa', palabras: ['promesa de compraventa', 'promesa de compra venta', 'contrato de promesa'], plantilla: 'promesa-compraventa' },
-  { id: 'escritura-compraventa', nombre: 'Escritura de compraventa', palabras: ['escritura de compraventa', 'borrador de escritura', 'minuta de escritura', 'compraventa de inmueble'], plantilla: 'escritura-compraventa' },
-  { id: 'acta-entrega', nombre: 'Acta de entrega', palabras: ['acta de entrega', 'acta de entrega e inventario', 'inventario de entrega', 'acta de recepcion'], plantilla: 'acta-entrega' },
-  { id: 'acta-visita', nombre: 'Acta de visita', palabras: ['acta de visita', 'constancia de visita'], plantilla: 'acta-visita' },
-  { id: 'anexo-contrato', nombre: 'Anexo de contrato', palabras: ['anexo de contrato', 'addendum', 'modificacion de contrato'], plantilla: null },
+  {
+    id: 'orden-visita',
+    nombre: 'Orden de visita',
+    palabras: ['orden de visita', 'autorizacion de visita', 'visita a propiedades'],
+    plantilla: 'orden-visita',
+  },
+  {
+    id: 'carta-oferta',
+    nombre: 'Carta oferta',
+    palabras: ['carta oferta', 'carta de oferta', 'oferta de compra', 'oferta de arriendo', 'oferta formal'],
+    plantilla: 'carta-oferta',
+  },
+  {
+    id: 'contrato-arriendo',
+    nombre: 'Contrato de arriendo',
+    palabras: ['contrato de arriendo', 'contrato de arrendamiento', 'arriendo de inmueble'],
+    plantilla: 'contrato-arriendo',
+  },
+  {
+    id: 'mandato-arriendo',
+    nombre: 'Mandato de gestión de arriendo',
+    palabras: [
+      'mandato de arriendo',
+      'mandato de gestion de arriendo',
+      'mandato de corretaje de arriendo',
+      'encargo de arriendo',
+    ],
+    plantilla: 'mandato-arriendo',
+  },
+  {
+    id: 'mandato-venta',
+    nombre: 'Mandato de gestión de venta',
+    palabras: ['mandato de venta', 'mandato de gestion de venta', 'mandato de corretaje de venta', 'encargo de venta'],
+    plantilla: 'mandato-venta',
+  },
+  {
+    id: 'promesa-compraventa',
+    nombre: 'Promesa de compraventa',
+    palabras: ['promesa de compraventa', 'promesa de compra venta', 'contrato de promesa'],
+    plantilla: 'promesa-compraventa',
+  },
+  {
+    id: 'escritura-compraventa',
+    nombre: 'Escritura de compraventa',
+    palabras: ['escritura de compraventa', 'borrador de escritura', 'minuta de escritura', 'compraventa de inmueble'],
+    plantilla: 'escritura-compraventa',
+  },
+  {
+    id: 'acta-entrega',
+    nombre: 'Acta de entrega',
+    palabras: ['acta de entrega', 'acta de entrega e inventario', 'inventario de entrega', 'acta de recepcion'],
+    plantilla: 'acta-entrega',
+  },
+  {
+    id: 'acta-visita',
+    nombre: 'Acta de visita',
+    palabras: ['acta de visita', 'constancia de visita'],
+    plantilla: 'acta-visita',
+  },
+  {
+    id: 'anexo-contrato',
+    nombre: 'Anexo de contrato',
+    palabras: ['anexo de contrato', 'addendum', 'modificacion de contrato'],
+    plantilla: null,
+  },
   { id: 'poder', nombre: 'Poder', palabras: ['poder simple', 'mandato especial', 'poder notarial'], plantilla: null },
-  { id: 'declaracion-jurada', nombre: 'Declaración jurada', palabras: ['declaracion jurada', 'declaracion simple'], plantilla: null },
+  {
+    id: 'declaracion-jurada',
+    nombre: 'Declaración jurada',
+    palabras: ['declaracion jurada', 'declaracion simple'],
+    plantilla: null,
+  },
 ];
 
 const firmaBase: ConfigFirma = { tipoFirma: 'simple', tramite: 'none' };
-const slug = (s: string) => normalizar(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+const slug = (s: string) =>
+  normalizar(s)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50);
 
 const crearEsquema = z.object({
   nombre: z.string().trim().min(2, 'Escribe el nombre del documento.').max(80),
@@ -83,7 +160,9 @@ export class TiposDocumentoService {
     private readonly plantillas: PlantillasDocService,
   ) {}
 
-  private donde = (corredoraId: string, id: string) => ({ corredoraId_coleccion_id: { corredoraId, coleccion: COLECCION, id } });
+  private donde = (corredoraId: string, id: string) => ({
+    corredoraId_coleccion_id: { corredoraId, coleccion: COLECCION, id },
+  });
 
   /** la primera vez, deja a la corredora con los tipos por defecto (una sola vez: lo que después borre no vuelve) */
   private async sembrar(corredoraId: string) {
@@ -96,7 +175,13 @@ export class TiposDocumentoService {
           corredoraId,
           coleccion: COLECCION,
           id: t.id,
-          datos: datos({ nombre: t.nombre, palabras: t.palabras, plantilla: t.plantilla, orden: i, ...(t.plantilla ? {} : firmaBase) }),
+          datos: datos({
+            nombre: t.nombre,
+            palabras: t.palabras,
+            plantilla: t.plantilla,
+            orden: i,
+            ...(t.plantilla ? {} : firmaBase),
+          }),
         })),
         { corredoraId, coleccion: COLECCION, id: MARCA, datos: datos({}) },
       ],
@@ -119,7 +204,10 @@ export class TiposDocumentoService {
   /** los tipos de la corredora, en su orden (los por defecto primero, después los que fue agregando) */
   async lista(corredoraId: string): Promise<TipoDocumento[]> {
     await this.sembrar(corredoraId);
-    const regs = await this.db.registro.findMany({ where: { corredoraId, coleccion: COLECCION }, orderBy: { creadoEn: 'asc' } });
+    const regs = await this.db.registro.findMany({
+      where: { corredoraId, coleccion: COLECCION },
+      orderBy: { creadoEn: 'asc' },
+    });
     const filas = regs
       .filter((r) => r.id !== MARCA)
       .map((r) => ({ id: r.id, d: (r.datos ?? {}) as Datos }))
@@ -137,24 +225,41 @@ export class TiposDocumentoService {
     const tipos = await this.lista(u.corredoraId);
     const ya = tipos.find((t) => normalizar(t.nombre) === normalizar(b.nombre));
     if (ya) return ya;
-    if (tipos.length >= MAX_TIPOS) throw new ForbiddenException('Ya hay demasiados tipos de documento: borra los que no uses.');
+    if (tipos.length >= MAX_TIPOS)
+      throw new ForbiddenException('Ya hay demasiados tipos de documento: borra los que no uses.');
     let id = slug(b.nombre) || 'documento';
     if (tipos.some((t) => t.id === id) || id === MARCA) id = `${id}-${Date.now().toString(36)}`;
-    const d: Datos = { nombre: b.nombre, tipoFirma: b.tipoFirma, tramite: b.tramite, palabras: b.palabras ?? [], plantilla: null, orden: 1000 + tipos.length };
+    const d: Datos = {
+      nombre: b.nombre,
+      tipoFirma: b.tipoFirma,
+      tramite: b.tramite,
+      palabras: b.palabras ?? [],
+      plantilla: null,
+      orden: 1000 + tipos.length,
+    };
     await this.db.registro.create({
-      data: { corredoraId: u.corredoraId, coleccion: COLECCION, id, creadoPorId: u.sub, datos: d as unknown as Prisma.InputJsonObject },
+      data: {
+        corredoraId: u.corredoraId,
+        coleccion: COLECCION,
+        id,
+        creadoPorId: u.sub,
+        datos: d as unknown as Prisma.InputJsonObject,
+      },
     });
     return this.vista(u.corredoraId, id, d);
   }
 
   async actualizar(u: UsuarioToken, id: string, b: z.infer<typeof editarEsquema>) {
-    if (u.rol !== 'ADMIN') throw new ForbiddenException('Los tipos de documento los edita el administrador de la corredora.');
+    if (u.rol !== 'ADMIN')
+      throw new ForbiddenException('Los tipos de documento los edita el administrador de la corredora.');
     await this.sembrar(u.corredoraId);
     const r = await this.db.registro.findUnique({ where: this.donde(u.corredoraId, id) });
     if (!r || id === MARCA) throw new NotFoundException('Ese tipo de documento no existe.');
     const d = { ...((r.datos ?? {}) as Datos) };
     if (b.nombre !== undefined) {
-      const otro = (await this.lista(u.corredoraId)).find((t) => t.id !== id && normalizar(t.nombre) === normalizar(b.nombre!));
+      const otro = (await this.lista(u.corredoraId)).find(
+        (t) => t.id !== id && normalizar(t.nombre) === normalizar(b.nombre),
+      );
       if (otro) throw new BadRequestException(`Ya existe «${otro.nombre}».`);
       d.nombre = b.nombre;
     }
@@ -163,18 +268,25 @@ export class TiposDocumentoService {
       // la firma es la de la plantilla: un solo lugar donde se define
       if (b.tipoFirma !== undefined || b.tramite !== undefined) {
         const actual = await configFirma(this.db, u.corredoraId, d.plantilla);
-        await this.plantillas.guardarFirma(u, d.plantilla, { tipoFirma: b.tipoFirma ?? actual.tipoFirma, tramite: b.tramite ?? actual.tramite });
+        await this.plantillas.guardarFirma(u, d.plantilla, {
+          tipoFirma: b.tipoFirma ?? actual.tipoFirma,
+          tramite: b.tramite ?? actual.tramite,
+        });
       }
     } else {
       if (b.tipoFirma !== undefined) d.tipoFirma = b.tipoFirma;
       if (b.tramite !== undefined) d.tramite = b.tramite;
     }
-    await this.db.registro.update({ where: this.donde(u.corredoraId, id), data: { datos: d as unknown as Prisma.InputJsonObject, version: { increment: 1 } } });
+    await this.db.registro.update({
+      where: this.donde(u.corredoraId, id),
+      data: { datos: d, version: { increment: 1 } },
+    });
     return this.vista(u.corredoraId, id, d);
   }
 
   async borrar(u: UsuarioToken, id: string) {
-    if (u.rol !== 'ADMIN') throw new ForbiddenException('Los tipos de documento los edita el administrador de la corredora.');
+    if (u.rol !== 'ADMIN')
+      throw new ForbiddenException('Los tipos de documento los edita el administrador de la corredora.');
     const r = await this.db.registro.findUnique({ where: this.donde(u.corredoraId, id) });
     if (!r || id === MARCA) throw new NotFoundException('Ese tipo de documento no existe.');
     await this.db.registro.delete({ where: this.donde(u.corredoraId, id) });
@@ -188,7 +300,11 @@ export class TiposDocumentoService {
  * venta» antes que «mandato»).
  */
 export function reconocerEn(tipos: TipoDocumento[], ...textos: (string | null | undefined)[]): TipoDocumento | null {
-  const limpio = (s: string) => normalizar(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const limpio = (s: string) =>
+    normalizar(s)
+      .replace(/[^a-z0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   const t = ` ${limpio(textos.filter(Boolean).join(' '))} `;
   if (t.trim() === '') return null;
   let mejor: { tipo: TipoDocumento; pos: number; largo: number } | null = null;
@@ -198,7 +314,8 @@ export function reconocerEn(tipos: TipoDocumento[], ...textos: (string | null | 
       if (f.length < 4) continue;
       const pos = t.indexOf(` ${f} `);
       if (pos < 0) continue;
-      if (!mejor || pos < mejor.pos || (pos === mejor.pos && f.length > mejor.largo)) mejor = { tipo, pos, largo: f.length };
+      if (!mejor || pos < mejor.pos || (pos === mejor.pos && f.length > mejor.largo))
+        mejor = { tipo, pos, largo: f.length };
     }
   }
   return mejor?.tipo ?? null;
@@ -220,7 +337,11 @@ export class TiposDocumentoController {
   }
 
   @Put(':id')
-  actualizar(@UsuarioActual() u: UsuarioToken, @Param('id') id: string, @Body(new ZodPipe(editarEsquema)) b: z.infer<typeof editarEsquema>) {
+  actualizar(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id') id: string,
+    @Body(new ZodPipe(editarEsquema)) b: z.infer<typeof editarEsquema>,
+  ) {
     return this.s.actualizar(u, id, b);
   }
 

@@ -389,7 +389,7 @@ export class ActaVisitaService {
     let transcripcion = '';
     let error = '';
     try {
-      transcripcion = (await this.transcripcion.transcribir(corredoraId, buf, tipo)).texto;
+      transcripcion = (await this.transcripcion.transcribir(corredoraId, buf, tipo, 'acta-visita')).texto;
       if (!transcripcion.trim()) error = 'No se escuchó nada en este audio.';
     } catch (e) {
       error = (e as Error).message;

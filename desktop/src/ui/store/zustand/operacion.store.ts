@@ -40,17 +40,15 @@ interface IOperacionState {
   detalle: IDetalleOperacion | null;
   errorDetalle: string;
   sincronizando: boolean;
-  prefetching: boolean;
   operacionesGetAll: () => Promise<boolean>;
   operacionesSincronizar: (callado?: boolean) => Promise<{ mensaje?: string; error?: string; sinTelefono?: boolean }>;
-  operacionesCompletar: (visible: () => boolean) => Promise<void>;
   operacionElegir: (n: number, refrescar?: boolean) => Promise<void>;
   operacionesSetFiltro: (f: { filtro?: TFiltroOps; q?: string }) => void;
   operacionesSetCuenta: (cuenta: string) => void;
 }
 
 export const useOperacionStore = create<IOperacionState>((set, get) => ({
-  items: [], lastSync: null, fuente: null, motivoFuente: '', cuenta: '', filtro: 'all', q: '', sel: null, detalle: null, errorDetalle: '', sincronizando: false, prefetching: false,
+  items: [], lastSync: null, fuente: null, motivoFuente: '', cuenta: '', filtro: 'all', q: '', sel: null, detalle: null, errorDetalle: '', sincronizando: false,
 
   operacionesGetAll: async () => { const l = await operacionService.getAll(); if (l.ok && l.data) set({ items: l.data.items, lastSync: l.data.lastSync, fuente: l.data.fuente ?? null, motivoFuente: l.data.motivoFuente ?? '' }); return !!l.ok; },
 
@@ -59,24 +57,6 @@ export const useOperacionStore = create<IOperacionState>((set, get) => ({
     if (!r.ok) return r.code === 'NO_PHONE' ? { sinTelefono: true } : callado ? {} : { error: 'No se pudo sincronizar: ' + r.error };
     set({ items: r.data!.items, lastSync: r.data!.lastSync, fuente: r.data!.fuente ?? null, motivoFuente: r.data!.motivoFuente ?? '' });
     return !callado && r.data!.found != null ? { mensaje: `Sincronizado: ${r.data!.items.length} operación(es).` } : {};
-  },
-
-  // trae en segundo plano el detalle (de a 2) para saber si están legalizadas y cuántos firmaron;
-  // las que siguen en firma se vuelven a mirar (antes quedaban «sin firmar» aunque ya hubieran firmado)
-  operacionesCompletar: async (visible) => {
-    if (get().prefetching) return; set({ prefetching: true });
-    try {
-      const l = get().items;
-      const todo = [...l.filter((x) => x.status == null).slice(0, 150), ...l.filter((x) => x.status != null && x.status !== 'finalized' && x.stage !== 'finalized').slice(0, 40)].map((x) => x.operation);
-      let i = 0;
-      const trabajador = async () => {
-        while (i < todo.length && visible()) {
-          const n = todo[i++]; const r = await operacionService.getDetalle(n);
-          if (r.ok && r.data) { const a = avance(r.data); set((s) => ({ items: s.items.map((x) => (x.operation === n ? { ...x, ...a } : x)) })); }
-        }
-      };
-      await Promise.all([trabajador(), trabajador()]);
-    } finally { set({ prefetching: false }); }
   },
 
   operacionElegir: async (n, refrescar) => {

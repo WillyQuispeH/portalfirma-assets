@@ -148,13 +148,19 @@ export class IaService {
   }): Promise<string> {
     const mensajes: Mensaje[] = o.historial.map((m) => ({ role: m.role, content: m.content }));
     for (let i = 0; i < (o.vueltas ?? 5); i++) {
-      const r = await this.llamar(o.corredoraId, o.uso, {
-        max_tokens: 4000,
-        system: o.sistema,
-        output_config: { effort: 'low' },
-        tools: o.herramientas,
-        messages: mensajes,
-      }, undefined, o.usuarioId);
+      const r = await this.llamar(
+        o.corredoraId,
+        o.uso,
+        {
+          max_tokens: 4000,
+          system: o.sistema,
+          output_config: { effort: 'low' },
+          tools: o.herramientas,
+          messages: mensajes,
+        },
+        undefined,
+        o.usuarioId,
+      );
       if (r.stop_reason === 'refusal') return '';
       const usos = r.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
       if (r.stop_reason !== 'tool_use' || !usos.length) return this.texto(r);
@@ -190,12 +196,18 @@ export class IaService {
     sistema: string;
     usuario: string;
   }): Promise<Record<string, unknown>> {
-    const r = await this.llamar(o.corredoraId, o.uso, {
-      max_tokens: 4000,
-      system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
-      output_config: { effort: 'low' },
-      messages: [{ role: 'user', content: o.usuario }],
-    }, undefined, o.usuarioId);
+    const r = await this.llamar(
+      o.corredoraId,
+      o.uso,
+      {
+        max_tokens: 4000,
+        system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
+        output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: o.usuario }],
+      },
+      undefined,
+      o.usuarioId,
+    );
     const t = this.texto(r)
       .replace(/^```(json)?|```$/g, '')
       .trim();
@@ -212,12 +224,18 @@ export class IaService {
     sistema: string;
     contenido: Anthropic.Beta.BetaContentBlockParam[];
   }): Promise<Record<string, unknown>> {
-    const r = await this.llamar(o.corredoraId, o.uso, {
-      max_tokens: 3000,
-      system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
-      output_config: { effort: 'low' },
-      messages: [{ role: 'user', content: o.contenido }],
-    }, undefined, o.usuarioId);
+    const r = await this.llamar(
+      o.corredoraId,
+      o.uso,
+      {
+        max_tokens: 3000,
+        system: o.sistema + '\nResponde SOLO con un objeto JSON válido, sin texto antes ni después.',
+        output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: o.contenido }],
+      },
+      undefined,
+      o.usuarioId,
+    );
     const t = this.texto(r)
       .replace(/^```(json)?|```$/g, '')
       .trim();
@@ -227,19 +245,32 @@ export class IaService {
   }
 
   /** Un texto corto (reescribir un mensaje), con tiempo máximo: si tarda, lanza y se usa el texto original. */
-  async redactar(o: { corredoraId: string; usuarioId?: string | null; uso: string; sistema: string; usuario: string; ms?: number }) {
+  async redactar(o: {
+    corredoraId: string;
+    usuarioId?: string | null;
+    uso: string;
+    sistema: string;
+    usuario: string;
+    ms?: number;
+  }) {
     let reloj: NodeJS.Timeout | undefined;
     const tope = new Promise<never>((_, rej) => {
       reloj = setTimeout(() => rej(new Error('tiempo')), o.ms ?? 8000);
     });
     try {
       const r = await Promise.race([
-        this.llamar(o.corredoraId, o.uso, {
-          max_tokens: 1000,
-          system: o.sistema,
-          output_config: { effort: 'low' },
-          messages: [{ role: 'user', content: o.usuario }],
-        }, undefined, o.usuarioId),
+        this.llamar(
+          o.corredoraId,
+          o.uso,
+          {
+            max_tokens: 1000,
+            system: o.sistema,
+            output_config: { effort: 'low' },
+            messages: [{ role: 'user', content: o.usuario }],
+          },
+          undefined,
+          o.usuarioId,
+        ),
         tope,
       ]);
       return this.texto(r);

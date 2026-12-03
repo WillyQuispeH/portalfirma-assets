@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- el negocio es un documento JSON libre (datos + columnas), igual que en la app */
 // Acciones de un negocio (venta o arriendo) con SUS reglas, en el servidor: crear, mover de etapa, tareas, pasos, próxima acción, notas, cerrar y
 // reabrir, firmas, pagos y comprobantes, factura de la comisión, aceptación del propietario, aprobación del contrato y postarriendo. La lógica
 // vive aquí UNA sola vez (las reglas puras, en negocio-reglas.ts): los endpoints REST de abajo y las herramientas de WhatsApp
@@ -120,15 +119,33 @@ const crearEsquema = z.object({
   tipo: z.enum(['venta', 'arriendo']),
   propiedadId: z.uuid(),
   clienteId: z.uuid(),
-  valor: z.object({ valor: z.coerce.number().min(0), moneda: moneda.optional() }).nullable().optional(),
-  comision: z.object({ tipo: z.enum(['%', 'monto']).optional(), valor: z.coerce.number().min(0) }).nullable().optional(),
+  valor: z
+    .object({ valor: z.coerce.number().min(0), moneda: moneda.optional() })
+    .nullable()
+    .optional(),
+  comision: z
+    .object({ tipo: z.enum(['%', 'monto']).optional(), valor: z.coerce.number().min(0) })
+    .nullable()
+    .optional(),
   etapa: z.enum(ETAPAS_VALIDAS as [string, ...string[]]).optional(),
-  proximaAccion: z.object({ texto: z.string().trim().max(160), fecha: fechaDia.nullable().optional() }).nullable().optional(),
+  proximaAccion: z
+    .object({ texto: z.string().trim().max(160), fecha: fechaDia.nullable().optional() })
+    .nullable()
+    .optional(),
   /** solo el administrador (o, por WhatsApp, el que lo crea): a cargo de quién queda */
   corredorId: z.uuid().optional(),
 });
-const moverEsquema = z.object({ etapa: z.enum(ETAPAS_VALIDAS as [string, ...string[]]), motivo: z.string().trim().max(160).optional(), version });
-const tareaEsquema = z.object({ etapa: z.string().max(40).optional(), indice: z.number().int().min(0).max(30), hecha: z.boolean().default(true), version });
+const moverEsquema = z.object({
+  etapa: z.enum(ETAPAS_VALIDAS as [string, ...string[]]),
+  motivo: z.string().trim().max(160).optional(),
+  version,
+});
+const tareaEsquema = z.object({
+  etapa: z.string().max(40).optional(),
+  indice: z.number().int().min(0).max(30),
+  hecha: z.boolean().default(true),
+  version,
+});
 const pasoEsquema = z.object({
   paso: z.string().max(40),
   estado: z.enum(['ok', 'fail', 'pend', 'auto']),
@@ -139,14 +156,24 @@ const pasoEsquema = z.object({
 const proximaEsquema = z.object({ texto: z.string().trim().max(160), fecha: fechaDia.nullable().optional(), version });
 const notaEsquema = z.object({ texto: z.string().trim().min(1).max(1000) });
 const condicionesEsquema = z.object({
-  valor: z.object({ valor: z.coerce.number().min(0), moneda: moneda.optional() }).nullable().optional(),
-  comision: z.object({ tipo: z.enum(['%', 'monto']).optional(), valor: z.coerce.number().min(0) }).nullable().optional(),
+  valor: z
+    .object({ valor: z.coerce.number().min(0), moneda: moneda.optional() })
+    .nullable()
+    .optional(),
+  comision: z
+    .object({ tipo: z.enum(['%', 'monto']).optional(), valor: z.coerce.number().min(0) })
+    .nullable()
+    .optional(),
   oferta: z.record(z.string(), z.unknown()).nullable().optional(),
   cierreEstimado: fechaDia.nullable().optional(),
   comisionPagada: z.object({ fecha: fechaDia }).nullable().optional(),
   version,
 });
-const cerrarEsquema = z.object({ resultado: z.enum(['ganado', 'perdido']), motivo: z.string().trim().max(300).optional(), version });
+const cerrarEsquema = z.object({
+  resultado: z.enum(['ganado', 'perdido']),
+  motivo: z.string().trim().max(300).optional(),
+  version,
+});
 const vacioEsquema = z.object({ version }).default({});
 const firmaEsquema = z.object({ operacion: z.coerce.number().int().positive(), etapa: z.string().max(40).optional() });
 const firmaFueraEsquema = z.object({ etapa: z.string().max(40) });
@@ -161,10 +188,21 @@ const pagoEsquema = z.object({
   /** el comprobante ya subido a R2 (la app lo sube con la subida firmada de registros) */
   comprobante: comprobanteEsquema.nullable().optional(),
   /** o el archivo mismo, en base64 */
-  archivo: z.object({ nombre: z.string().max(200), mime: z.string().max(120).default('application/pdf'), base64: z.string().min(20) }).optional(),
+  archivo: z
+    .object({
+      nombre: z.string().max(200),
+      mime: z.string().max(120).default('application/pdf'),
+      base64: z.string().min(20),
+    })
+    .optional(),
 });
 const quitarPagoEsquema = z.object({ tipo: z.enum(['reserva', 'garantia', 'primer_mes', 'comision']) });
-const facturaEsquema = z.object({ numero: z.string().trim().max(40).default(''), fecha: fechaDia, monto: z.coerce.number().positive().max(1e12), moneda });
+const facturaEsquema = z.object({
+  numero: z.string().trim().max(40).default(''),
+  fecha: fechaDia,
+  monto: z.coerce.number().positive().max(1e12),
+  moneda,
+});
 const aceptacionEsquema = z.object({
   accion: z.enum(['acepta', 'contraoferta', 'rechaza', 'oferta']),
   monto: z.coerce.number().positive().optional(),
@@ -175,10 +213,24 @@ const aceptacionEsquema = z.object({
   nota: z.string().trim().max(400).default(''),
   version,
 });
-const contratoAprobarEsquema = z.object({ personaId: z.string().max(80).optional(), todos: z.boolean().optional(), aprobado: z.boolean().default(true) });
+const contratoAprobarEsquema = z.object({
+  personaId: z.string().max(80).optional(),
+  todos: z.boolean().optional(),
+  aprobado: z.boolean().default(true),
+});
 const postEsquema = z.discriminatedUnion('tipo', [
-  z.object({ tipo: z.literal('reajuste'), desde: fechaDia.optional(), ipc: z.coerce.number().min(-50).max(100), rentaNueva: z.coerce.number().positive().optional() }),
-  z.object({ tipo: z.literal('renovacion'), decision: z.enum(['renovar', 'termino']), meses: z.coerce.number().int().min(1).max(600).optional(), nota: z.string().trim().max(400).default('') }),
+  z.object({
+    tipo: z.literal('reajuste'),
+    desde: fechaDia.optional(),
+    ipc: z.coerce.number().min(-50).max(100),
+    rentaNueva: z.coerce.number().positive().optional(),
+  }),
+  z.object({
+    tipo: z.literal('renovacion'),
+    decision: z.enum(['renovar', 'termino']),
+    meses: z.coerce.number().int().min(1).max(600).optional(),
+    nota: z.string().trim().max(400).default(''),
+  }),
   z.object({
     tipo: z.literal('devolucion'),
     fechaRecepcion: fechaDia,
@@ -187,7 +239,13 @@ const postEsquema = z.discriminatedUnion('tipo', [
     motivo: z.string().trim().max(300).default(''),
     fechaDevolucion: fechaDia,
     comprobante: comprobanteEsquema.nullable().optional(),
-    archivo: z.object({ nombre: z.string().max(200), mime: z.string().max(120).default('application/pdf'), base64: z.string().min(20) }).optional(),
+    archivo: z
+      .object({
+        nombre: z.string().max(200),
+        mime: z.string().max(120).default('application/pdf'),
+        base64: z.string().min(20),
+      })
+      .optional(),
   }),
   z.object({ tipo: z.literal('quitar_renovacion') }),
   z.object({ tipo: z.literal('quitar_devolucion') }),
@@ -217,8 +275,22 @@ export class NegocioAccionesService {
 
   private async anotar(u: UsuarioToken, n: Doc, ef: Efecto) {
     const filas: NuevaActividad[] = [
-      ...(ef.actividad ?? []).map((texto) => ({ corredoraId: u.corredoraId, entidadTipo: 'negocio' as const, entidadId: n.id, ref2: n.propId ?? null, texto, usuarioId: u.sub })),
-      ...(ef.actividadProp ?? []).map((texto) => ({ corredoraId: u.corredoraId, entidadTipo: 'propiedad' as const, entidadId: n.propId, ref2: n.id, texto, usuarioId: u.sub })),
+      ...(ef.actividad ?? []).map((texto) => ({
+        corredoraId: u.corredoraId,
+        entidadTipo: 'negocio' as const,
+        entidadId: n.id,
+        ref2: n.propId ?? null,
+        texto,
+        usuarioId: u.sub,
+      })),
+      ...(ef.actividadProp ?? []).map((texto) => ({
+        corredoraId: u.corredoraId,
+        entidadTipo: 'propiedad' as const,
+        entidadId: n.propId,
+        ref2: n.id,
+        texto,
+        usuarioId: u.sub,
+      })),
     ];
     if (filas.length) await this.actividad.registrar(filas).catch(() => null);
   }
@@ -227,16 +299,22 @@ export class NegocioAccionesService {
    * Lee el negocio, le aplica `fn` (que solo cambia el documento y devuelve qué dejar en el historial; no escribe en la base) y lo guarda
    * respetando la versión. Con `version` falla si cambió; sin ella reintenta con lo último (2 veces).
    */
-  private async mutar(u: UsuarioToken, id: string, fn: (n: Doc, fila: Negocio) => Efecto | void | Promise<Efecto | void>, version?: number): Promise<Doc> {
+  private async mutar(
+    u: UsuarioToken,
+    id: string,
+    fn: (n: Doc, fila: Negocio) => Efecto | void | Promise<Efecto | void>,
+    version?: number,
+  ): Promise<Doc> {
     for (let intento = 0; ; intento++) {
       const fila = await this.cargar(u, id);
-      if (version && version !== fila.version) throw new ConflictException({ message: 'Otra persona cambió el negocio recién.', code: 'VERSION' });
+      if (version && version !== fila.version)
+        throw new ConflictException({ message: 'Otra persona cambió el negocio recién.', code: 'VERSION' });
       const n: Doc = structuredClone(negocioApp(fila));
       const ef = (await fn(n, fila)) || {};
       n.actualizado = ahoraIso();
       let guardado: Doc;
       try {
-        guardado = (await this.negocios.guardar(u, id, { ...n, version: fila.version } as any)) as Doc;
+        guardado = await this.negocios.guardar(u, id, { ...n, version: fila.version } as any);
       } catch (e) {
         const codigo = e instanceof ConflictException ? (e.getResponse() as { code?: string })?.code : null;
         if (codigo === 'VERSION' && !version && intento < 2) continue;
@@ -253,12 +331,27 @@ export class NegocioAccionesService {
     const [p, firmas, visitas, cli] = await Promise.all([
       n.propId ? this.db.propiedad.findFirst({ where: { id: n.propId, corredoraId }, include: INCLUIR }) : null,
       this.db.firma.findMany({
-        where: { corredoraId, eliminadoEn: null, OR: [{ negocioId: n.id }, ...(n.propId ? [{ propiedadIds: { has: n.propId as string } }] : [])] },
+        where: {
+          corredoraId,
+          eliminadoEn: null,
+          OR: [{ negocioId: n.id }, ...(n.propId ? [{ propiedadIds: { has: n.propId as string } }] : [])],
+        },
         orderBy: { enviadoEn: 'desc' },
         take: 200,
       }),
-      n.propId ? this.db.evento.findMany({ where: { corredoraId, eliminadoEn: null, tipo: 'visita', propiedadId: n.propId }, orderBy: [{ fecha: 'asc' }, { hora: 'asc' }], take: 200 }) : [],
-      n.clienteId ? this.db.persona.findFirst({ where: { id: n.clienteId, corredoraId }, select: { nombre: true, rut: true, rutFormato: true } }) : null,
+      n.propId
+        ? this.db.evento.findMany({
+            where: { corredoraId, eliminadoEn: null, tipo: 'visita', propiedadId: n.propId },
+            orderBy: [{ fecha: 'asc' }, { hora: 'asc' }],
+            take: 200,
+          })
+        : [],
+      n.clienteId
+        ? this.db.persona.findFirst({
+            where: { id: n.clienteId, corredoraId },
+            select: { nombre: true, rut: true, rutFormato: true },
+          })
+        : null,
     ]);
     // la propiedad como la mira la ficha (con el propietario vinculado si este usuario puede verlo): de ahí salen los bloques de la captación
     let ficha: PropFicha | null = null;
@@ -268,37 +361,50 @@ export class NegocioAccionesService {
       const dueno = v ? await this.db.persona.findFirst({ where: { id: v.personaId, eliminadoEn: null } }) : null;
       ficha = {
         ...propiedadApp(p, u),
-        propietario: dueno ? { nombre: dueno.nombre, telefono: dueno.telefono, rut: dueno.rutFormato, email: dueno.email } : null,
+        propietario: dueno
+          ? { nombre: dueno.nombre, telefono: dueno.telefono, rut: dueno.rutFormato, email: dueno.email }
+          : null,
         ocultarDueno: !visible,
-      } as PropFicha;
+      };
     }
     const portales = (p?.portales ?? {}) as Record<string, Record<string, { status?: string } | undefined>>;
-    const publicada = Object.values(portales).some((x) => Object.values(x || {}).some((a) => a && ['active', 'en_feed', 'publicada'].includes(String(a.status))));
+    const publicada = Object.values(portales).some((x) =>
+      Object.values(x || {}).some((a) => a && ['active', 'en_feed', 'publicada'].includes(String(a.status))),
+    );
     return {
       prop: p
-        ? { id: p.id, codigo: p.codigo, titulo: p.titulo, comuna: p.comuna, venta: p.venta, arriendo: p.arriendo, estadoVenta: p.estadoVenta, estadoArriendo: p.estadoArriendo, fotos: p.fotos.length, publicada, ficha, creado: p.creadoEn.toISOString() }
+        ? {
+            id: p.id,
+            codigo: p.codigo,
+            titulo: p.titulo,
+            comuna: p.comuna,
+            venta: p.venta,
+            arriendo: p.arriendo,
+            estadoVenta: p.estadoVenta,
+            estadoArriendo: p.estadoArriendo,
+            fotos: p.fotos.length,
+            publicada,
+            ficha,
+            creado: p.creadoEn.toISOString(),
+          }
         : null,
-      firmasProp: firmas.map(
-        (f): FirmaCtx => ({
-          plantilla: f.documento,
-          estado: f.estado,
-          operacion: f.operacion,
-          fecha: f.enviadoEn.toISOString(),
-          firmado: f.firmadoEn?.toISOString() ?? null,
-          negocioId: f.negocioId,
-          firmantes: ((f.firmantes as any[]) ?? []).map((s) => ({ personaId: s?.personaId, rut: s?.rut })),
-        }),
-      ),
-      visitas: visitas.map(
-        (e): VisitaCtx => ({
-          fecha: e.fecha.toISOString().slice(0, 10),
-          hora: e.hora,
-          estado: e.estado,
-          negocioId: e.negocioId,
-          personaIds: e.personaIds,
-          confirmacion: ((e.datos as any)?.confirmacion ?? null) as VisitaCtx['confirmacion'],
-        }),
-      ),
+      firmasProp: firmas.map((f): FirmaCtx => ({
+        plantilla: f.documento,
+        estado: f.estado,
+        operacion: f.operacion,
+        fecha: f.enviadoEn.toISOString(),
+        firmado: f.firmadoEn?.toISOString() ?? null,
+        negocioId: f.negocioId,
+        firmantes: ((f.firmantes as any[]) ?? []).map((s) => ({ personaId: s?.personaId, rut: s?.rut })),
+      })),
+      visitas: visitas.map((e): VisitaCtx => ({
+        fecha: e.fecha.toISOString().slice(0, 10),
+        hora: e.hora,
+        estado: e.estado,
+        negocioId: e.negocioId,
+        personaIds: e.personaIds,
+        confirmacion: ((e.datos as any)?.confirmacion ?? null) as VisitaCtx['confirmacion'],
+      })),
       clienteNombre: cli?.nombre ?? null,
       clienteRut: cli?.rutFormato || cli?.rut || null,
       hoy: hoyChile(),
@@ -314,13 +420,25 @@ export class NegocioAccionesService {
    */
   async aplicarEstado(u: UsuarioToken, n: Doc): Promise<string[]> {
     if (!n.propId) return [];
-    const p = await this.db.propiedad.findFirst({ where: { id: n.propId, corredoraId: u.corredoraId, eliminadoEn: null } });
+    const p = await this.db.propiedad.findFirst({
+      where: { id: n.propId, corredoraId: u.corredoraId, eliminadoEn: null },
+    });
     if (!p || !(n.tipo === 'venta' ? p.venta : p.arriendo)) return [];
     const campo = n.tipo === 'venta' ? 'estadoVenta' : 'estadoArriendo';
     const hermanos = await this.db.negocio.findMany({
-      where: { corredoraId: u.corredoraId, propiedadId: p.id, tipo: n.tipo, eliminadoEn: null, estado: { in: ['abierto', 'ganado'] } },
+      where: {
+        corredoraId: u.corredoraId,
+        propiedadId: p.id,
+        tipo: n.tipo,
+        eliminadoEn: null,
+        estado: { in: ['abierto', 'ganado'] },
+      },
     });
-    const objetivo = estadoObjetivo(n.tipo, hermanos.map((h) => negocioApp(h)), p[campo]);
+    const objetivo = estadoObjetivo(
+      n.tipo,
+      hermanos.map((h) => negocioApp(h)),
+      p[campo],
+    );
     if (!objetivo) return [];
     const avisos = [`${p.codigo} quedó ${objetivo}.`];
     const acciones = await this.accionesPropiedad();
@@ -328,7 +446,7 @@ export class NegocioAccionesService {
       const r = await acciones.cambiarEstado(u, p.id, n.tipo as 'venta' | 'arriendo', objetivo as any);
       avisos.push(...r.portal);
     } else {
-      await this.propiedades.actualizar(u, p.id, { [campo]: objetivo } as any);
+      await this.propiedades.actualizar(u, p.id, { [campo]: objetivo });
     }
     await this.anotar(u, n, { actividad: [`La propiedad quedó ${objetivo}`] });
     return avisos;
@@ -354,7 +472,11 @@ export class NegocioAccionesService {
     const capt = ctx.prop ? pasos(null, ctx, 'captacion') : null;
     const neg = estadoNegociacion(n);
     const c = n.ciclo || {};
-    const tareas = (v.etapaInfo?.tareas || []).map((t, i) => ({ n: i + 1, texto: t, hecha: !!n.tareas?.[n.etapa]?.[i] }));
+    const tareas = (v.etapaInfo?.tareas || []).map((t, i) => ({
+      n: i + 1,
+      texto: t,
+      hecha: !!n.tareas?.[n.etapa]?.[i],
+    }));
     const hist = await this.actividad.de(u.corredoraId, id, 12);
     return {
       id: n.id,
@@ -362,8 +484,23 @@ export class NegocioAccionesService {
       version: n.version,
       tipo: n.tipo,
       estado: n.estado,
-      etapa: { id: n.etapa, nombre: v.etapaInfo?.t ?? n.etapa, numero: v.orden + 1, de: v.total, diasEnEtapa: v.diasEnEtapa, firma: v.etapaInfo?.firma ?? null },
-      propiedad: ctx.prop ? { id: ctx.prop.id, codigo: ctx.prop.codigo, titulo: ctx.prop.titulo, comuna: ctx.prop.comuna, estado: n.tipo === 'venta' ? ctx.prop.estadoVenta : ctx.prop.estadoArriendo } : null,
+      etapa: {
+        id: n.etapa,
+        nombre: v.etapaInfo?.t ?? n.etapa,
+        numero: v.orden + 1,
+        de: v.total,
+        diasEnEtapa: v.diasEnEtapa,
+        firma: v.etapaInfo?.firma ?? null,
+      },
+      propiedad: ctx.prop
+        ? {
+            id: ctx.prop.id,
+            codigo: ctx.prop.codigo,
+            titulo: ctx.prop.titulo,
+            comuna: ctx.prop.comuna,
+            estado: n.tipo === 'venta' ? ctx.prop.estadoVenta : ctx.prop.estadoArriendo,
+          }
+        : null,
       cliente: n.clienteId ? { id: n.clienteId, nombre: ctx.clienteNombre, rut: ctx.clienteRut } : null,
       corredor: n.corredor || null,
       valor: n.valor ?? null,
@@ -372,30 +509,103 @@ export class NegocioAccionesService {
       proximaAccion: n.proximaAccion ?? null,
       vencida: v.vencida,
       cierreEstimado: n.cierreEstimado ?? null,
-      cierre: n.estado === 'abierto' ? null : { fecha: typeof n.cierre === 'string' ? n.cierre : null, motivoPerdida: n.motivoPerdida ?? null },
+      cierre:
+        n.estado === 'abierto'
+          ? null
+          : { fecha: typeof n.cierre === 'string' ? n.cierre : null, motivoPerdida: n.motivoPerdida ?? null },
       falta: v.siguiente,
       tareas,
-      pasos: { etapas: ps.etapas.map((e) => ({ id: e.id, nombre: e.nombre, aviso: e.aviso, logrados: e.ok, de: e.total, actual: e.actual, pasos: e.pasos.map((x) => ({ id: x.id, nombre: x.t, estado: x.e, detalle: x.d || null, esperando: x.q === 'otro' ? x.quien || 'otra persona' : null, vence: x.vence, manual: x.manual })) })), siguiente: ps.actual ? { id: ps.actual.id, nombre: ps.actual.t, etapa: ps.actual.etapa, estado: ps.actual.e, detalle: ps.actual.d || null } : null },
+      pasos: {
+        etapas: ps.etapas.map((e) => ({
+          id: e.id,
+          nombre: e.nombre,
+          aviso: e.aviso,
+          logrados: e.ok,
+          de: e.total,
+          actual: e.actual,
+          pasos: e.pasos.map((x) => ({
+            id: x.id,
+            nombre: x.t,
+            estado: x.e,
+            detalle: x.d || null,
+            esperando: x.q === 'otro' ? x.quien || 'otra persona' : null,
+            vence: x.vence,
+            manual: x.manual,
+          })),
+        })),
+        siguiente: ps.actual
+          ? {
+              id: ps.actual.id,
+              nombre: ps.actual.t,
+              etapa: ps.actual.etapa,
+              estado: ps.actual.e,
+              detalle: ps.actual.d || null,
+            }
+          : null,
+      },
       captacion: capt
-        ? { logrados: capt.etapas[0].ok, de: capt.etapas[0].total, siguiente: capt.actual ? { id: capt.actual.id, nombre: capt.actual.t, estado: capt.actual.e, detalle: capt.actual.d || null } : null, pasos: capt.etapas[0].pasos.map((x) => ({ id: x.id, nombre: x.t, estado: x.e, detalle: x.d || null, esperando: x.q === 'otro' ? x.quien || 'otra persona' : null })) }
+        ? {
+            logrados: capt.etapas[0].ok,
+            de: capt.etapas[0].total,
+            siguiente: capt.actual
+              ? { id: capt.actual.id, nombre: capt.actual.t, estado: capt.actual.e, detalle: capt.actual.d || null }
+              : null,
+            pasos: capt.etapas[0].pasos.map((x) => ({
+              id: x.id,
+              nombre: x.t,
+              estado: x.e,
+              detalle: x.d || null,
+              esperando: x.q === 'otro' ? x.quien || 'otra persona' : null,
+            })),
+          }
         : null,
       documentos: documentos(n, ctx),
       pagos: {
         reserva: c.pagos?.reserva ?? null,
         garantia: c.pagos?.garantia ?? null,
         primerMes: c.pagos?.primerMes ?? null,
-        comision: { facturaFecha: c.comision?.facturaFecha ?? null, factura: c.comision?.factura ?? null, pago: c.comision?.pago ?? null },
+        comision: {
+          facturaFecha: c.comision?.facturaFecha ?? null,
+          factura: c.comision?.factura ?? null,
+          pago: c.comision?.pago ?? null,
+        },
         otros: (c.comprobantes || []).slice(-5),
       },
-      negociacion: { rondas: neg.rondas.length, ultima: neg.ultima ?? null, vigente: ofertaVigente(n), final: neg.final, esperaInteresado: neg.esperaInteresado },
+      negociacion: {
+        rondas: neg.rondas.length,
+        ultima: neg.ultima ?? null,
+        vigente: ofertaVigente(n),
+        final: neg.final,
+        esperaInteresado: neg.esperaInteresado,
+      },
       contrato: (() => {
         const k = c.contrato;
         const ult = (k?.versiones || []).slice(-1)[0];
-        return ult ? { version: ult.n, firmantes: (ult.firmantes || []).map((q: any) => ({ personaId: q.personaId, nombre: q.nombre, aprobo: !!k.aprobado?.[q.personaId] })) } : null;
+        return ult
+          ? {
+              version: ult.n,
+              firmantes: (ult.firmantes || []).map((q: any) => ({
+                personaId: q.personaId,
+                nombre: q.nombre,
+                aprobo: !!k.aprobado?.[q.personaId],
+              })),
+            }
+          : null;
       })(),
       postarriendo: (() => {
         const pc = n.tipo === 'arriendo' ? plazosContrato(n) : null;
-        return pc ? { termino: pc.termino, avisarHasta: pc.limite, reajusteIpc: pc.periodo ? `cada ${pc.periodo} meses` : null, proximoReajuste: pc.periodo && pc.proximo < pc.termino ? pc.proximo : null, rentaActual: pc.renta, reajustes: pc.reajustes.length, renovacion: pc.reno ?? null, devolucion: pc.dev ?? null } : null;
+        return pc
+          ? {
+              termino: pc.termino,
+              avisarHasta: pc.limite,
+              reajusteIpc: pc.periodo ? `cada ${pc.periodo} meses` : null,
+              proximoReajuste: pc.periodo && pc.proximo < pc.termino ? pc.proximo : null,
+              rentaActual: pc.renta,
+              reajustes: pc.reajustes.length,
+              renovacion: pc.reno ?? null,
+              devolucion: pc.dev ?? null,
+            }
+          : null;
       })(),
       historial: hist.slice(0, 8).map((x) => `${x.fecha.slice(0, 10)} ${x.texto}`),
     };
@@ -407,19 +617,47 @@ export class NegocioAccionesService {
    * (o arriendo) según el tipo. Comisión por defecto: 2 % en venta y 50 % en arriendo; precio por defecto: el de la ficha.
    */
   async crear(u: UsuarioToken, o: CrearEntrada): Promise<Resultado> {
-    const p = await this.db.propiedad.findFirst({ where: { id: o.propiedadId, corredoraId: u.corredoraId, eliminadoEn: null } });
+    const p = await this.db.propiedad.findFirst({
+      where: { id: o.propiedadId, corredoraId: u.corredoraId, eliminadoEn: null },
+    });
     if (!p) throw new NotFoundException('La propiedad no existe.');
-    if (!(o.tipo === 'venta' ? p.venta : p.arriendo)) throw err(`La propiedad no está en ${o.tipo}. Márcala en su ficha primero.`);
-    const c = await this.db.persona.findFirst({ where: { id: o.clienteId, corredoraId: u.corredoraId, eliminadoEn: null } });
-    if (!c) throw new NotFoundException(`Elige al ${o.tipo === 'venta' ? 'comprador' : 'arrendatario'}: esa persona no existe.`);
-    const repetido = await this.db.negocio.findFirst({ where: { corredoraId: u.corredoraId, propiedadId: p.id, clienteId: c.id, tipo: o.tipo, estado: 'abierto', eliminadoEn: null } });
-    if (repetido) throw err(`Ya hay un negocio de ${o.tipo} abierto de ${c.nombre} en ${p.codigo} (${(repetido.datos as any)?.codigo ?? repetido.id}).`);
+    if (!(o.tipo === 'venta' ? p.venta : p.arriendo))
+      throw err(`La propiedad no está en ${o.tipo}. Márcala en su ficha primero.`);
+    const c = await this.db.persona.findFirst({
+      where: { id: o.clienteId, corredoraId: u.corredoraId, eliminadoEn: null },
+    });
+    if (!c)
+      throw new NotFoundException(
+        `Elige al ${o.tipo === 'venta' ? 'comprador' : 'arrendatario'}: esa persona no existe.`,
+      );
+    const repetido = await this.db.negocio.findFirst({
+      where: {
+        corredoraId: u.corredoraId,
+        propiedadId: p.id,
+        clienteId: c.id,
+        tipo: o.tipo,
+        estado: 'abierto',
+        eliminadoEn: null,
+      },
+    });
+    if (repetido)
+      throw err(
+        `Ya hay un negocio de ${o.tipo} abierto de ${c.nombre} en ${p.codigo} (${(repetido.datos as any)?.codigo ?? repetido.id}).`,
+      );
     const precio = o.tipo === 'venta' ? p.precioVenta : p.precioArriendo;
     const monedaFicha = o.tipo === 'venta' ? p.monedaVenta : p.monedaArriendo;
-    const valor = o.valor !== undefined ? normValor(o.valor) : precio ? { valor: Number(precio), moneda: monedaFicha ?? 'UF' } : null;
+    const valor =
+      o.valor !== undefined
+        ? normValor(o.valor)
+        : precio
+          ? { valor: Number(precio), moneda: monedaFicha ?? 'UF' }
+          : null;
     const comision = normComision(o.comision ?? { tipo: '%', valor: o.tipo === 'venta' ? 2 : 50 });
     const ini = etapas(o.tipo).some((e) => e.id === o.etapa) ? (o.etapa as string) : 'interes';
-    const yo = await this.db.usuario.findUnique({ where: { id: o.corredorId ?? u.sub }, select: { id: true, nombre: true } });
+    const yo = await this.db.usuario.findUnique({
+      where: { id: o.corredorId ?? u.sub },
+      select: { id: true, nombre: true },
+    });
     const ahora = ahoraIso();
     const id = 'n' + Date.now().toString(36) + randomBytes(2).toString('hex');
     const doc: Doc = {
@@ -445,7 +683,9 @@ export class NegocioAccionesService {
       actividadProp: [`Nuevo negocio de ${o.tipo} con ${c.nombre}`],
     });
     // el cliente queda vinculado a la propiedad con su rol
-    await this.propiedades.vincular(u, p.id, { personaId: c.id, rol: o.tipo === 'venta' ? 'comprador' : 'arrendatario' }).catch(() => null);
+    await this.propiedades
+      .vincular(u, p.id, { personaId: c.id, rol: o.tipo === 'venta' ? 'comprador' : 'arrendatario' })
+      .catch(() => null);
     const avisos = await this.aplicarEstado(u, creado);
     return { negocio: creado, avisos };
   }
@@ -484,7 +724,8 @@ export class NegocioAccionesService {
         const etId = o.etapa || n.etapa;
         const et = etapa(n.tipo, etId);
         if (!et) throw err(`La etapa «${etId}» no existe en un negocio de ${n.tipo}.`);
-        if (o.indice >= et.tareas.length) throw err(`La etapa «${et.t}» tiene estas tareas: ${et.tareas.map((t, i) => `${i + 1}. ${t}`).join(' | ')}.`);
+        if (o.indice >= et.tareas.length)
+          throw err(`La etapa «${et.t}» tiene estas tareas: ${et.tareas.map((t, i) => `${i + 1}. ${t}`).join(' | ')}.`);
         n.tareas ||= {};
         const l: boolean[] = Array.isArray(n.tareas[etId]) ? [...n.tareas[etId]] : [];
         while (l.length <= o.indice) l.push(false);
@@ -499,14 +740,25 @@ export class NegocioAccionesService {
 
   /** marca a mano un paso: logrado, no logrado, pendiente (con a quién se espera y plazo) o vuelve a lo automático */
   async paso(u: UsuarioToken, id: string, o: z.infer<typeof pasoEsquema>): Promise<Resultado> {
-    if (PASOS_CAPTACION.includes(o.paso) && !Object.values(PASOS_POR_TIPO).some((l) => l.some((d) => d.id === o.paso))) throw err('Ese paso es de la captación de la propiedad, no del negocio: se marca en la propiedad.');
+    if (PASOS_CAPTACION.includes(o.paso) && !Object.values(PASOS_POR_TIPO).some((l) => l.some((d) => d.id === o.paso)))
+      throw err('Ese paso es de la captación de la propiedad, no del negocio: se marca en la propiedad.');
     const n = await this.mutar(u, id, (n) => {
       const def = PASOS_POR_TIPO[n.tipo as 'venta' | 'arriendo']?.find((x) => x.id === o.paso);
-      if (!def) throw err(`No conozco el paso «${o.paso}» en un negocio de ${n.tipo}: ${(PASOS_POR_TIPO[n.tipo as 'venta' | 'arriendo'] || []).map((x) => x.id).join(', ')}.`);
+      if (!def)
+        throw err(
+          `No conozco el paso «${o.paso}» en un negocio de ${n.tipo}: ${(PASOS_POR_TIPO[n.tipo as 'venta' | 'arriendo'] || []).map((x) => x.id).join(', ')}.`,
+        );
       const estado = o.estado === 'auto' ? null : o.estado;
       n.pasos ||= {};
       if (estado == null) delete n.pasos[o.paso];
-      else n.pasos[o.paso] = { e: estado, f: estado === 'ok' ? ahoraIso() : null, d: String(o.detalle || '').slice(0, 240), quien: String(o.quien || '').slice(0, 80), vence: dia(o.vence) };
+      else
+        n.pasos[o.paso] = {
+          e: estado,
+          f: estado === 'ok' ? ahoraIso() : null,
+          d: String(o.detalle || '').slice(0, 240),
+          quien: String(o.quien || '').slice(0, 80),
+          vence: dia(o.vence),
+        };
       if (estado === 'ok') {
         // las tareas que el paso representa quedan marcadas
         if (def.tarea) {
@@ -542,7 +794,12 @@ export class NegocioAccionesService {
       (n) => {
         const antes = n.proximaAccion?.texto;
         n.proximaAccion = normProximaAccion({ texto: o.texto, fecha: o.fecha });
-        if (n.proximaAccion?.texto && n.proximaAccion.texto !== antes) return { actividad: [`Próxima acción: ${n.proximaAccion.texto}${n.proximaAccion.fecha ? ' (' + n.proximaAccion.fecha + ')' : ''}`] };
+        if (n.proximaAccion?.texto && n.proximaAccion.texto !== antes)
+          return {
+            actividad: [
+              `Próxima acción: ${n.proximaAccion.texto}${n.proximaAccion.fecha ? ' (' + n.proximaAccion.fecha + ')' : ''}`,
+            ],
+          };
       },
       o.version,
     );
@@ -554,7 +811,15 @@ export class NegocioAccionesService {
     const fila = await this.cargar(u, id);
     const t = String(texto || '').trim();
     if (!t) throw err('Escribe la nota.');
-    await this.actividad.registrar({ corredoraId: u.corredoraId, entidadTipo: 'negocio', entidadId: id, ref2: fila.propiedadId, tipo: 'nota', texto: t.slice(0, 600), usuarioId: u.sub });
+    await this.actividad.registrar({
+      corredoraId: u.corredoraId,
+      entidadTipo: 'negocio',
+      entidadId: id,
+      ref2: fila.propiedadId,
+      tipo: 'nota',
+      texto: t.slice(0, 600),
+      usuarioId: u.sub,
+    });
     return { ok: true };
   }
 
@@ -568,7 +833,8 @@ export class NegocioAccionesService {
         if (o.comision !== undefined) n.comision = normComision(o.comision);
         if (o.oferta !== undefined) n.oferta = o.oferta ? normOferta(o.oferta, n.oferta) : null;
         if (o.cierreEstimado !== undefined) n.cierreEstimado = dia(o.cierreEstimado);
-        if (o.comisionPagada !== undefined) n.comisionPagada = dia(o.comisionPagada?.fecha) ? { fecha: o.comisionPagada!.fecha } : null;
+        if (o.comisionPagada !== undefined)
+          n.comisionPagada = dia(o.comisionPagada?.fecha) ? { fecha: o.comisionPagada!.fecha } : null;
         return { actividad: ['Condiciones actualizadas'] };
       },
       o.version,
@@ -583,14 +849,19 @@ export class NegocioAccionesService {
       u,
       id,
       (n) => {
-        if (n.estado !== 'abierto') throw err(`El negocio ya está cerrado (${n.estado}). Reábrelo si quieres cambiarlo.`);
+        if (n.estado !== 'abierto')
+          throw err(`El negocio ya está cerrado (${n.estado}). Reábrelo si quieres cambiarlo.`);
         n.estado = o.resultado;
         n.cierre = ahoraIso();
         n.motivoPerdida = o.resultado === 'perdido' ? String(o.motivo).trim() : null;
         if (o.resultado === 'ganado') n.etapa = etapas(n.tipo).at(-1)!.id;
         return {
           actividad: [o.resultado === 'ganado' ? 'Negocio cerrado con éxito' : `Negocio perdido: ${n.motivoPerdida}`],
-          actividadProp: [o.resultado === 'ganado' ? `Negocio de ${n.tipo} cerrado con éxito` : `Se cayó un negocio de ${n.tipo}: ${n.motivoPerdida}`],
+          actividadProp: [
+            o.resultado === 'ganado'
+              ? `Negocio de ${n.tipo} cerrado con éxito`
+              : `Se cayó un negocio de ${n.tipo}: ${n.motivoPerdida}`,
+          ],
         };
       },
       o.version,
@@ -623,7 +894,10 @@ export class NegocioAccionesService {
     const n = await this.mutar(u, id, (n) => {
       const etId = o.etapa || n.etapa;
       const e = etapa(n.tipo, etId) || FIRMAS_FUERA[etId] || null;
-      if (!e?.firma) throw err(`La etapa «${etId}» no requiere firma. Indica la etapa del documento (en un arriendo: oferta, reserva, contrato o entrega_acta).`);
+      if (!e?.firma)
+        throw err(
+          `La etapa «${etId}» no requiere firma. Indica la etapa del documento (en un arriendo: oferta, reserva, contrato o entrega_acta).`,
+        );
       n.firmas ||= {};
       n.firmas[etId] = { operacion: op, estado: 'en_firma', firmados: 0, total: 0, revisado: null };
       return { actividad: [`${e.firma}: operación ${op} vinculada`] };
@@ -678,15 +952,39 @@ export class NegocioAccionesService {
     const ext = (a.nombre.match(/\.([a-z0-9]{1,8})$/i)?.[1] ?? (pdf ? 'pdf' : 'jpg')).toLowerCase();
     const clave = `${this.carpeta(u, id)}${randomUUID()}.${ext}`;
     await this.r2.subir(clave, a.bytes, pdf ? 'application/pdf' : a.mime);
-    return { clave, nombre: String(a.nombre).slice(0, 200), tipo: pdf ? 'application/pdf' : a.mime, bytes: a.bytes.length, fecha: ahoraIso() };
+    return {
+      clave,
+      nombre: String(a.nombre).slice(0, 200),
+      tipo: pdf ? 'application/pdf' : a.mime,
+      bytes: a.bytes.length,
+      fecha: ahoraIso(),
+    };
   }
   private carpeta = (u: UsuarioToken, id: string) => `c/${u.corredoraId}/r/archivos_negocio/todos/${id}/`;
 
-  private async comprobanteDe(u: UsuarioToken, id: string, o: { comprobante?: z.infer<typeof comprobanteEsquema> | null; archivo?: { nombre: string; mime: string; base64: string } }) {
-    if (o.archivo) return this.subirComprobante(u, id, { nombre: o.archivo.nombre, mime: o.archivo.mime, bytes: Buffer.from(o.archivo.base64.replace(/^data:[^,]*,/, ''), 'base64') });
+  private async comprobanteDe(
+    u: UsuarioToken,
+    id: string,
+    o: {
+      comprobante?: z.infer<typeof comprobanteEsquema> | null;
+      archivo?: { nombre: string; mime: string; base64: string };
+    },
+  ) {
+    if (o.archivo)
+      return this.subirComprobante(u, id, {
+        nombre: o.archivo.nombre,
+        mime: o.archivo.mime,
+        bytes: Buffer.from(o.archivo.base64.replace(/^data:[^,]*,/, ''), 'base64'),
+      });
     if (o.comprobante) {
       if (!o.comprobante.clave.startsWith(this.carpeta(u, id))) throw err('Ese archivo no es de este negocio.');
-      return { clave: o.comprobante.clave, nombre: o.comprobante.nombre, tipo: o.comprobante.tipo, bytes: o.comprobante.bytes, fecha: o.comprobante.fecha ?? ahoraIso() };
+      return {
+        clave: o.comprobante.clave,
+        nombre: o.comprobante.nombre,
+        tipo: o.comprobante.tipo,
+        bytes: o.comprobante.bytes,
+        fecha: o.comprobante.fecha ?? ahoraIso(),
+      };
     }
     return null;
   }
@@ -698,26 +996,59 @@ export class NegocioAccionesService {
    */
   async pago(u: UsuarioToken, id: string, o: PagoEntrada): Promise<Resultado & { reemplazo: boolean }> {
     const previo = negocioApp(await this.cargar(u, id)) as Doc;
-    if (previo.tipo === 'venta' && o.tipo !== 'otro') throw err('En una venta el comprobante se guarda como «otro»: no hay reserva, garantía ni primer mes.');
+    if (previo.tipo === 'venta' && o.tipo !== 'otro')
+      throw err('En una venta el comprobante se guarda como «otro»: no hay reserva, garantía ni primer mes.');
     const comprobante = await this.comprobanteDe(u, id, o);
-    const nota = [o.referencia ? `Ref. ${o.referencia}` : '', o.medio === 'deposito' ? 'Depósito' : '', o.nota].filter(Boolean).join(' · ').slice(0, 240);
-    const pago = { monto: Number(o.monto), moneda: o.moneda, fecha: o.fecha, medio: o.medio === 'deposito' ? 'otro' : o.medio, nota, comprobante };
+    const nota = [o.referencia ? `Ref. ${o.referencia}` : '', o.medio === 'deposito' ? 'Depósito' : '', o.nota]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, 240);
+    const pago = {
+      monto: Number(o.monto),
+      moneda: o.moneda,
+      fecha: o.fecha,
+      medio: o.medio === 'deposito' ? 'otro' : o.medio,
+      nota,
+      comprobante,
+    };
     let reemplazo = false;
     const n = await this.mutar(u, id, (n) => {
       const ciclo = JSON.parse(JSON.stringify(n.ciclo || {}));
       const arr = n.tipo === 'arriendo';
-      reemplazo = arr && !!({ reserva: ciclo.pagos?.reserva, garantia: ciclo.pagos?.garantia, primer_mes: ciclo.pagos?.primerMes, comision: ciclo.comision?.pago } as Record<string, unknown>)[o.tipo];
+      reemplazo =
+        arr &&
+        !!(
+          {
+            reserva: ciclo.pagos?.reserva,
+            garantia: ciclo.pagos?.garantia,
+            primer_mes: ciclo.pagos?.primerMes,
+            comision: ciclo.comision?.pago,
+          } as Record<string, unknown>
+        )[o.tipo];
       if (arr && o.tipo === 'reserva') ciclo.pagos = { ...(ciclo.pagos || {}), reserva: pago };
       else if (arr && o.tipo === 'garantia') ciclo.pagos = { ...(ciclo.pagos || {}), garantia: pago };
       else if (arr && o.tipo === 'primer_mes') ciclo.pagos = { ...(ciclo.pagos || {}), primerMes: pago };
       else if (arr && o.tipo === 'comision') ciclo.comision = { ...(ciclo.comision || {}), pago };
-      else ciclo.comprobantes = [...(ciclo.comprobantes || []), { tipo: 'otro', ...pago, referencia: o.referencia || '' }].slice(-60);
+      else
+        ciclo.comprobantes = [
+          ...(ciclo.comprobantes || []),
+          { tipo: 'otro', ...pago, referencia: o.referencia || '' },
+        ].slice(-60);
       n.ciclo = ciclo;
-      return { actividad: [`Pago registrado: ${TIPO_PAGO[o.tipo]} · ${montoTxt(o.monto, o.moneda)} (${MEDIO_PAGO[o.medio] || o.medio}, ${fdmy(o.fecha)})${comprobante ? ' · con comprobante' : ''}`] };
+      return {
+        actividad: [
+          `Pago registrado: ${TIPO_PAGO[o.tipo]} · ${montoTxt(o.monto, o.moneda)} (${MEDIO_PAGO[o.medio] || o.medio}, ${fdmy(o.fecha)})${comprobante ? ' · con comprobante' : ''}`,
+        ],
+      };
     });
     const avisos: string[] = [];
     let actual = n;
-    if (previo.tipo === 'arriendo' && o.tipo === 'reserva' && actual.estado === 'abierto' && etapas('arriendo').findIndex((e) => e.id === actual.etapa) < 2) {
+    if (
+      previo.tipo === 'arriendo' &&
+      o.tipo === 'reserva' &&
+      actual.estado === 'abierto' &&
+      etapas('arriendo').findIndex((e) => e.id === actual.etapa) < 2
+    ) {
       try {
         const m = await this.mover(u, id, { etapa: 'reserva', motivo: 'Reserva pagada' });
         actual = m.negocio;
@@ -760,8 +1091,20 @@ export class NegocioAccionesService {
   private async fechaEntrega(corredoraId: string, n: Doc): Promise<string> {
     const f = n.firmas?.entrega_acta?.firmado;
     if (f) return String(f).slice(0, 10);
-    const filas = await this.db.firma.findMany({ where: { corredoraId, negocioId: n.id, estado: 'firmado', eliminadoEn: null, documento: { contains: 'entrega', mode: 'insensitive' } }, select: { firmadoEn: true, enviadoEn: true } });
-    const d = filas.map((x) => (x.firmadoEn ?? x.enviadoEn).toISOString().slice(0, 10)).sort().pop();
+    const filas = await this.db.firma.findMany({
+      where: {
+        corredoraId,
+        negocioId: n.id,
+        estado: 'firmado',
+        eliminadoEn: null,
+        documento: { contains: 'entrega', mode: 'insensitive' },
+      },
+      select: { firmadoEn: true, enviadoEn: true },
+    });
+    const d = filas
+      .map((x) => (x.firmadoEn ?? x.enviadoEn).toISOString().slice(0, 10))
+      .sort()
+      .pop();
     return d || n.ciclo?.entrega?.fecha || hoyChile();
   }
 
@@ -773,9 +1116,18 @@ export class NegocioAccionesService {
       if (n.tipo !== 'arriendo') throw err('La factura de la comisión es de los negocios de arriendo.');
       const ciclo = JSON.parse(JSON.stringify(n.ciclo || {}));
       const co = ciclo.comision || {};
-      ciclo.comision = { ...co, facturaFecha: co.facturaFecha || mas(entrega, 0, 30), corredor: n.corredor || '', factura: { numero: o.numero.trim(), fecha: o.fecha, monto: o.monto, moneda: o.moneda } };
+      ciclo.comision = {
+        ...co,
+        facturaFecha: co.facturaFecha || mas(entrega, 0, 30),
+        corredor: n.corredor || '',
+        factura: { numero: o.numero.trim(), fecha: o.fecha, monto: o.monto, moneda: o.moneda },
+      };
       n.ciclo = ciclo;
-      return { actividad: [`Factura de la comisión registrada${o.numero ? ' nº ' + o.numero : ''} · ${montoTxt(o.monto, o.moneda)}`] };
+      return {
+        actividad: [
+          `Factura de la comisión registrada${o.numero ? ' nº ' + o.numero : ''} · ${montoTxt(o.monto, o.moneda)}`,
+        ],
+      };
     });
     return { negocio: n, avisos: [] };
   }
@@ -804,16 +1156,38 @@ export class NegocioAccionesService {
         const { rondas, ultima, final, esperaInteresado } = estadoNegociacion(n);
         const vig = ofertaVigente(n);
         const nueva = o.accion === 'contraoferta' || o.accion === 'oferta';
-        if (final && o.accion !== 'oferta') throw err(`La negociación ya terminó (${ultima.tipo}). Para retomarla registra una nueva oferta del interesado.`);
-        if (esperaInteresado && o.accion === 'contraoferta') throw err('Hay una contraoferta del propietario: ahora responde el interesado (acepta, hace otra oferta o desiste).');
-        if (nueva && !(Number(o.monto) > 0)) throw err(`Escribe el monto de la ${o.accion === 'oferta' ? 'oferta' : 'contraoferta'}.`);
+        if (final && o.accion !== 'oferta')
+          throw err(
+            `La negociación ya terminó (${ultima.tipo}). Para retomarla registra una nueva oferta del interesado.`,
+          );
+        if (esperaInteresado && o.accion === 'contraoferta')
+          throw err(
+            'Hay una contraoferta del propietario: ahora responde el interesado (acepta, hace otra oferta o desiste).',
+          );
+        if (nueva && !(Number(o.monto) > 0))
+          throw err(`Escribe el monto de la ${o.accion === 'oferta' ? 'oferta' : 'contraoferta'}.`);
         if (o.accion === 'rechaza' && !o.nota.trim()) throw err('Escribe el motivo.');
         const por = esperaInteresado ? 'interesado' : 'propietario';
         const base = { fecha: ahoraIso(), nota: o.nota.trim() };
-        const cond = { monto: Number(o.monto), moneda: o.moneda || vig.moneda, garantia: o.garantia.trim(), plazo: o.plazo.trim(), condiciones: o.condiciones.trim() };
+        const cond = {
+          monto: Number(o.monto),
+          moneda: o.moneda || vig.moneda,
+          garantia: o.garantia.trim(),
+          plazo: o.plazo.trim(),
+          condiciones: o.condiciones.trim(),
+        };
         const ronda =
           o.accion === 'acepta'
-            ? { ...base, tipo: 'aceptada', por, monto: vig.monto, moneda: vig.moneda, garantia: vig.garantia, plazo: vig.plazo, condiciones: vig.condiciones }
+            ? {
+                ...base,
+                tipo: 'aceptada',
+                por,
+                monto: vig.monto,
+                moneda: vig.moneda,
+                garantia: vig.garantia,
+                plazo: vig.plazo,
+                condiciones: vig.condiciones,
+              }
             : o.accion === 'rechaza'
               ? { ...base, tipo: 'rechazada', por }
               : o.accion === 'contraoferta'
@@ -834,10 +1208,27 @@ export class NegocioAccionesService {
         // aceptado: el negocio queda con las condiciones finales (de ahí parte el contrato)
         if (o.accion === 'acepta') {
           n.valor = normValor({ valor: vig.monto, moneda: vig.moneda });
-          n.oferta = normOferta({ garantia: vig.garantia, plazo: vig.plazo, vigencia: n.oferta?.vigencia || '', condiciones: vig.condiciones }, n.oferta);
+          n.oferta = normOferta(
+            {
+              garantia: vig.garantia,
+              plazo: vig.plazo,
+              vigencia: n.oferta?.vigencia || '',
+              condiciones: vig.condiciones,
+            },
+            n.oferta,
+          );
         }
-        const que = { acepta: 'aceptada', rechaza: 'rechazada', contraoferta: 'contraoferta', oferta: 'oferta del interesado' }[o.accion];
-        return { actividad: [`Negociación: ${que}${nueva ? ' · ' + montoTxt(o.monto, cond.moneda) : ''}${o.nota ? ' · ' + o.nota : ''}`] };
+        const que = {
+          acepta: 'aceptada',
+          rechaza: 'rechazada',
+          contraoferta: 'contraoferta',
+          oferta: 'oferta del interesado',
+        }[o.accion];
+        return {
+          actividad: [
+            `Negociación: ${que}${nueva ? ' · ' + montoTxt(o.monto, cond.moneda) : ''}${o.nota ? ' · ' + o.nota : ''}`,
+          ],
+        };
       },
       o.version,
     );
@@ -854,11 +1245,18 @@ export class NegocioAccionesService {
       const fs: any[] = v.firmantes || [];
       if (!fs.length) throw err('La versión del contrato no tiene firmantes registrados.');
       const quienes = o.todos ? fs : fs.filter((q) => q.personaId === o.personaId);
-      if (!quienes.length) throw err(`Indica quién aprueba: ${fs.map((q) => `${q.nombre} (${q.personaId})`).join(' | ')}.`);
+      if (!quienes.length)
+        throw err(`Indica quién aprueba: ${fs.map((q) => `${q.nombre} (${q.personaId})`).join(' | ')}.`);
       const a = { ...(k.aprobado || {}) };
       for (const q of quienes) o.aprobado ? (a[q.personaId] = ahoraIso()) : delete a[q.personaId];
       k.aprobado = a;
-      return { actividad: [o.aprobado ? `Contrato V${v.n}: aprobado por ${quienes.map((q) => q.nombre).join(', ')}` : `Contrato V${v.n}: se quitó la aprobación de ${quienes.map((q) => q.nombre).join(', ')}`] };
+      return {
+        actividad: [
+          o.aprobado
+            ? `Contrato V${v.n}: aprobado por ${quienes.map((q) => q.nombre).join(', ')}`
+            : `Contrato V${v.n}: se quitó la aprobación de ${quienes.map((q) => q.nombre).join(', ')}`,
+        ],
+      };
     });
     return { negocio: n, avisos: [] };
   }
@@ -872,7 +1270,14 @@ export class NegocioAccionesService {
     negocioId: string,
     personaId: string,
     o: { tipo: 'aprueba' | 'comenta'; texto?: string; de?: string },
-  ): Promise<{ version: number; nombre: string; aprobados: number; total: number; todos: boolean; corredorId: string | null } | null> {
+  ): Promise<{
+    version: number;
+    nombre: string;
+    aprobados: number;
+    total: number;
+    todos: boolean;
+    corredorId: string | null;
+  } | null> {
     const fila = await this.db.negocio.findFirst({ where: { id: negocioId, corredoraId, eliminadoEn: null } });
     if (!fila || fila.estado !== 'abierto') return null;
     const u: UsuarioToken = { sub: fila.corredorId ?? fila.creadoPorId ?? '', corredoraId, rol: 'ADMIN', sid: '' };
@@ -889,15 +1294,35 @@ export class NegocioAccionesService {
         if (!q) throw err('Esa persona no es firmante de la última versión del contrato.');
         k.aprobado = { ...(k.aprobado || {}), [personaId]: ahoraIso() };
       } else {
-        k.comentarios = [...(k.comentarios || []), { fecha: ahoraIso(), de: o.de || 'arrendatario', texto: String(o.texto || '').trim().slice(0, 1500), version: v.n }];
+        k.comentarios = [
+          ...(k.comentarios || []),
+          {
+            fecha: ahoraIso(),
+            de: o.de || 'arrendatario',
+            texto: String(o.texto || '')
+              .trim()
+              .slice(0, 1500),
+            version: v.n,
+          },
+        ];
       }
       const ap = k.aprobado || {};
       salida = { version: v.n, nombre, aprobados: fs.filter((x) => ap[x.personaId]).length, total: fs.length };
-      return { actividad: [o.tipo === 'aprueba' ? `Contrato V${v.n}: aprobado por ${nombre} (respondió por WhatsApp)` : `Contrato V${v.n}: comentario de ${nombre} por WhatsApp`] };
+      return {
+        actividad: [
+          o.tipo === 'aprueba'
+            ? `Contrato V${v.n}: aprobado por ${nombre} (respondió por WhatsApp)`
+            : `Contrato V${v.n}: comentario de ${nombre} por WhatsApp`,
+        ],
+      };
     });
     if (!salida) return null;
     const r = salida as { version: number; nombre: string; aprobados: number; total: number };
-    return { ...r, todos: r.total > 0 && r.aprobados === r.total, corredorId: fila.corredorId ?? fila.creadoPorId ?? null };
+    return {
+      ...r,
+      todos: r.total > 0 && r.aprobados === r.total,
+      corredorId: fila.corredorId ?? fila.creadoPorId ?? null,
+    };
   }
 
   // ================================================================================================ postarriendo
@@ -907,30 +1332,54 @@ export class NegocioAccionesService {
     const n = await this.mutar(u, id, (n) => {
       if (n.tipo !== 'arriendo') throw err('El postarriendo es de los negocios de arriendo.');
       const pc = plazosContrato(n);
-      if (!pc) throw err('Faltan las condiciones del contrato (inicio y plazo): se llenan en el paso «Contrato firmado».');
+      if (!pc)
+        throw err('Faltan las condiciones del contrato (inicio y plazo): se llenan en el paso «Contrato firmado».');
       const ciclo = JSON.parse(JSON.stringify(n.ciclo || {}));
       ciclo.postarriendo ||= {};
       const post = ciclo.postarriendo;
       let texto = '';
       if (o.tipo === 'reajuste') {
-        if (!pc.periodo) throw err('Este contrato no se reajusta por IPC (renta en UF o sin reajuste): no hay reajustes que registrar.');
+        if (!pc.periodo)
+          throw err(
+            'Este contrato no se reajusta por IPC (renta en UF o sin reajuste): no hay reajustes que registrar.',
+          );
         if (pc.proximo >= pc.termino) throw err('No quedan reajustes dentro del plazo del contrato.');
         const nueva = o.rentaNueva ?? Math.round(pc.renta * (1 + o.ipc / 100));
         const desde = o.desde || pc.proximo;
-        post.reajustes = [...(post.reajustes || []), { desde, ipc: o.ipc, rentaAntes: pc.renta, rentaNueva: nueva, registrado: ahoraIso() }];
+        post.reajustes = [
+          ...(post.reajustes || []),
+          { desde, ipc: o.ipc, rentaAntes: pc.renta, rentaNueva: nueva, registrado: ahoraIso() },
+        ];
         post.rentaActual = nueva;
         texto = `Reajuste registrado desde el ${fdmy(desde)}: IPC ${String(o.ipc).replace('.', ',')}% · renta ${montoTxt(pc.renta, pc.moneda)} → ${montoTxt(nueva, pc.moneda)}`;
       } else if (o.tipo === 'renovacion') {
         if (o.decision === 'renovar' && !(Number(o.meses) >= 1)) throw err('Indica por cuántos meses se renueva.');
-        post.renovacion = { decision: o.decision, meses: o.decision === 'renovar' ? Number(o.meses) : 0, nota: o.nota.trim(), fecha: ahoraIso() };
-        texto = o.decision === 'renovar' ? `Renovación registrada por ${o.meses} meses` : 'Término del contrato registrado: no se renueva';
+        post.renovacion = {
+          decision: o.decision,
+          meses: o.decision === 'renovar' ? Number(o.meses) : 0,
+          nota: o.nota.trim(),
+          fecha: ahoraIso(),
+        };
+        texto =
+          o.decision === 'renovar'
+            ? `Renovación registrada por ${o.meses} meses`
+            : 'Término del contrato registrado: no se renueva';
       } else if (o.tipo === 'devolucion') {
         const garantia = ciclo.pagos?.garantia;
         if (!garantia) throw err('Primero registra la garantía recibida (paso «Garantía y primer mes recibidos»).');
         if (o.descuento > garantia.monto) throw err('El descuento no puede ser mayor que la garantía.');
         if (o.descuento > 0 && !o.motivo.trim()) throw err('Escribe el motivo del descuento.');
         const devuelto = Math.max(0, garantia.monto - o.descuento);
-        post.devolucion = { fechaRecepcion: o.fechaRecepcion, conforme: o.conforme, descuento: o.descuento, motivo: o.motivo.trim(), devuelto, moneda: garantia.moneda, fechaDevolucion: o.fechaDevolucion, comprobante };
+        post.devolucion = {
+          fechaRecepcion: o.fechaRecepcion,
+          conforme: o.conforme,
+          descuento: o.descuento,
+          motivo: o.motivo.trim(),
+          devuelto,
+          moneda: garantia.moneda,
+          fechaDevolucion: o.fechaDevolucion,
+          comprobante,
+        };
         texto = `Garantía devuelta: ${montoTxt(devuelto, garantia.moneda)} el ${fdmy(o.fechaDevolucion)}${o.descuento ? ` (descuento ${montoTxt(o.descuento, garantia.moneda)}: ${o.motivo})` : ''}`;
       } else if (o.tipo === 'quitar_renovacion') {
         if (!post.renovacion) throw err('No hay una decisión de renovación registrada.');
@@ -967,79 +1416,131 @@ export class NegocioAccionesController {
 
   @Post(':id/acciones/mover')
   @HttpCode(200)
-  mover(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(moverEsquema)) b: z.infer<typeof moverEsquema>) {
+  mover(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(moverEsquema)) b: z.infer<typeof moverEsquema>,
+  ) {
     return this.s.mover(u, id, b);
   }
 
   @Post(':id/acciones/tarea')
   @HttpCode(200)
-  tarea(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(tareaEsquema)) b: z.infer<typeof tareaEsquema>) {
+  tarea(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(tareaEsquema)) b: z.infer<typeof tareaEsquema>,
+  ) {
     return this.s.tarea(u, id, b);
   }
 
   @Post(':id/acciones/paso')
   @HttpCode(200)
-  paso(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(pasoEsquema)) b: z.infer<typeof pasoEsquema>) {
+  paso(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(pasoEsquema)) b: z.infer<typeof pasoEsquema>,
+  ) {
     return this.s.paso(u, id, b);
   }
 
   @Post(':id/acciones/proxima-accion')
   @HttpCode(200)
-  proxima(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(proximaEsquema)) b: z.infer<typeof proximaEsquema>) {
+  proxima(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(proximaEsquema)) b: z.infer<typeof proximaEsquema>,
+  ) {
     return this.s.proximaAccion(u, id, b);
   }
 
   @Post(':id/acciones/nota')
   @HttpCode(200)
-  nota(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(notaEsquema)) b: z.infer<typeof notaEsquema>) {
+  nota(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(notaEsquema)) b: z.infer<typeof notaEsquema>,
+  ) {
     return this.s.nota(u, id, b.texto);
   }
 
   @Post(':id/acciones/condiciones')
   @HttpCode(200)
-  condiciones(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(condicionesEsquema)) b: z.infer<typeof condicionesEsquema>) {
+  condiciones(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(condicionesEsquema)) b: z.infer<typeof condicionesEsquema>,
+  ) {
     return this.s.condiciones(u, id, b);
   }
 
   @Post(':id/acciones/cerrar')
   @HttpCode(200)
-  cerrar(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(cerrarEsquema)) b: z.infer<typeof cerrarEsquema>) {
+  cerrar(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(cerrarEsquema)) b: z.infer<typeof cerrarEsquema>,
+  ) {
     return this.s.cerrar(u, id, b);
   }
 
   @Post(':id/acciones/reabrir')
   @HttpCode(200)
-  reabrir(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(vacioEsquema)) b: { version?: number }) {
+  reabrir(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(vacioEsquema)) b: { version?: number },
+  ) {
     return this.s.reabrir(u, id, b);
   }
 
   @Post(':id/acciones/vincular-firma')
   @HttpCode(200)
-  vincularFirma(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(firmaEsquema)) b: z.infer<typeof firmaEsquema>) {
+  vincularFirma(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(firmaEsquema)) b: z.infer<typeof firmaEsquema>,
+  ) {
     return this.s.vincularFirma(u, id, b);
   }
 
   @Post(':id/acciones/firma-fuera')
   @HttpCode(200)
-  firmaFuera(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(firmaFueraEsquema)) b: z.infer<typeof firmaFueraEsquema>) {
+  firmaFuera(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(firmaFueraEsquema)) b: z.infer<typeof firmaFueraEsquema>,
+  ) {
     return this.s.firmaFuera(u, id, b);
   }
 
   @Post(':id/acciones/pago')
   @HttpCode(200)
-  pago(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(pagoEsquema)) b: PagoEntrada) {
+  pago(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(pagoEsquema)) b: PagoEntrada,
+  ) {
     return this.s.pago(u, id, b);
   }
 
   @Post(':id/acciones/pago/quitar')
   @HttpCode(200)
-  quitarPago(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(quitarPagoEsquema)) b: z.infer<typeof quitarPagoEsquema>) {
+  quitarPago(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(quitarPagoEsquema)) b: z.infer<typeof quitarPagoEsquema>,
+  ) {
     return this.s.quitarPago(u, id, b.tipo);
   }
 
   @Post(':id/acciones/factura')
   @HttpCode(200)
-  factura(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(facturaEsquema)) b: z.infer<typeof facturaEsquema>) {
+  factura(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(facturaEsquema)) b: z.infer<typeof facturaEsquema>,
+  ) {
     return this.s.factura(u, id, b);
   }
 
@@ -1051,20 +1552,31 @@ export class NegocioAccionesController {
 
   @Post(':id/acciones/aceptacion')
   @HttpCode(200)
-  aceptacion(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(aceptacionEsquema)) b: AceptacionEntrada) {
+  aceptacion(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(aceptacionEsquema)) b: AceptacionEntrada,
+  ) {
     return this.s.aceptacion(u, id, b);
   }
 
   @Post(':id/acciones/contrato/aprobar')
   @HttpCode(200)
-  contratoAprobar(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(contratoAprobarEsquema)) b: z.infer<typeof contratoAprobarEsquema>) {
+  contratoAprobar(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(contratoAprobarEsquema)) b: z.infer<typeof contratoAprobarEsquema>,
+  ) {
     return this.s.contratoAprobar(u, id, b);
   }
 
   @Post(':id/acciones/postarriendo')
   @HttpCode(200)
-  postarriendo(@UsuarioActual() u: UsuarioToken, @Param('id', new ZodPipe(idDoc)) id: string, @Body(new ZodPipe(postEsquema)) b: PostEntrada) {
+  postarriendo(
+    @UsuarioActual() u: UsuarioToken,
+    @Param('id', new ZodPipe(idDoc)) id: string,
+    @Body(new ZodPipe(postEsquema)) b: PostEntrada,
+  ) {
     return this.s.postarriendo(u, id, b);
   }
 }
-

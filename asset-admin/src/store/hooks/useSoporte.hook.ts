@@ -18,8 +18,19 @@ export function useSoporte() {
   const soporteConversacion = useSoporteStore((s) => s.soporteConversacion);
   const soporteHilos = useSoporteStore((s) => s.soporteHilos);
   const soporteAcciones = useSoporteStore((s) => s.soporteAcciones);
+  const integracionesUsuario = useSoporteStore((s) => s.integracionesUsuario);
+  const onSaving = useSoporteStore((s) => s.onSaving);
+  const aviso = useSoporteStore((s) => s.aviso);
+  const soporteIntegracionesUsuario = useSoporteStore((s) => s.soporteIntegracionesUsuario);
+  const soportePfUsuario = useSoporteStore((s) => s.soportePfUsuario);
+  const soportePfCredenciales = useSoporteStore((s) => s.soportePfCredenciales);
+  const soportePfQuitarCredenciales = useSoporteStore((s) => s.soportePfQuitarCredenciales);
+  const soporteWaVincular = useSoporteStore((s) => s.soporteWaVincular);
+  const soporteWaDesvincular = useSoporteStore((s) => s.soporteWaDesvincular);
+  const soporteQuitarConexion = useSoporteStore((s) => s.soporteQuitarConexion);
   return {
     corredoras, usuarios, conversaciones, conversacion, hilos, acciones, onLoading, onError, error,
     soporteCorredoras, soporteUsuarios, soporteCambiarClave, soporteConversaciones, soporteConversacion, soporteHilos, soporteAcciones,
+    integracionesUsuario, onSaving, aviso, soporteIntegracionesUsuario, soportePfUsuario, soportePfCredenciales, soportePfQuitarCredenciales, soporteWaVincular, soporteWaDesvincular, soporteQuitarConexion,
   };
 }

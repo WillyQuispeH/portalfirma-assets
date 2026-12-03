@@ -43,6 +43,8 @@ interface IFichaState {
   fichaPdfAbrir: (ruta: string) => Promise<TResultado>;
   fichaAvisoEstado: (op: TOperacion, estado: 'paused' | 'active' | 'closed') => Promise<TResultado>;
   fichaAvisoActualizar: (op: TOperacion) => Promise<TResultado>;
+  fichaAvisoAprobar: (op: TOperacion, accion: string) => Promise<TResultado>;
+  fichaAvisoRechazar: (op: TOperacion, accion: string) => Promise<TResultado>;
 }
 
 let turno = 0; // descarta respuestas que llegan después de abrir otra ficha
@@ -130,12 +132,19 @@ export const useFichaStore = create<IFichaState>((set, get) => {
 
     fichaAvisoEstado: async (op, estado) => {
       try {
-        await propiedadService.avisoEstado(id(), op, estado);
+        const r = await propiedadService.avisoEstado(id(), op, estado);
+        if (r?.pendiente) return { mensaje: 'Quedó pendiente: el administrador debe aprobarlo.' };
         return { mensaje: estado === 'closed' ? 'Aviso finalizado.' : estado === 'paused' ? 'Aviso pausado.' : 'Aviso reactivado.' };
       } catch (e) { return error(e); } finally { await recargar(); } // con error también: el aviso pudo cambiar en el portal
     },
     fichaAvisoActualizar: async (op) => {
-      try { await propiedadService.avisoActualizar(id(), op); return { mensaje: 'Aviso actualizado en Portal Inmobiliario.' }; } catch (e) { return error(e); } finally { await recargar(); }
+      try { const r = await propiedadService.avisoActualizar(id(), op); return { mensaje: r?.pendiente ? 'Quedó pendiente: el administrador debe aprobarlo.' : 'Aviso actualizado en Portal Inmobiliario.' }; } catch (e) { return error(e); } finally { await recargar(); }
+    },
+    fichaAvisoAprobar: async (op, accion) => {
+      try { await propiedadService.avisoAprobar(id(), op, accion); return { mensaje: 'Aprobado: ya está hecho en Portal Inmobiliario.' }; } catch (e) { return error(e); } finally { await recargar(); }
+    },
+    fichaAvisoRechazar: async (op, accion) => {
+      try { await propiedadService.avisoRechazar(id(), op, accion); return { mensaje: 'Rechazado: se le avisó a quien lo pidió.' }; } catch (e) { return error(e); } finally { await recargar(); }
     },
   };
 });

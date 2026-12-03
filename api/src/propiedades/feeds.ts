@@ -77,7 +77,12 @@ export function contactoCompleto(c: Contacto) {
 }
 
 /** El XML del feed: una propiedad por operación publicada en ese portal. Exportada para probarla sin base de datos. */
-export function construirFeed(portal: string, propiedades: PropiedadFeed[], general: Contacto = {}, agencia: Agencia = {}) {
+export function construirFeed(
+  portal: string,
+  propiedades: PropiedadFeed[],
+  general: Contacto = {},
+  agencia: Agencia = {},
+) {
   const lista: string[] = [];
   for (const p of propiedades) {
     for (const op of ['venta', 'arriendo'] as const) {
@@ -93,7 +98,8 @@ export function construirFeed(portal: string, propiedades: PropiedadFeed[], gene
       if (!contactoCompleto(c)) continue; // sin datos de contacto no se publica
       const fotos = p.fotos.map((f) => f.url).filter((u) => /^https:\/\//.test(u));
       const area = (tag: string, v: unknown) => (num(v) != null ? `<${tag} unit="m2">${cd(num(v))}</${tag}>` : '');
-      const entero = (tag: string, v: unknown) => (Number.isInteger(num(v)) && Number(v) > 0 ? `<${tag}>${cd(num(v))}</${tag}>` : '');
+      const entero = (tag: string, v: unknown) =>
+        Number.isInteger(num(v)) && Number(v) > 0 ? `<${tag}>${cd(num(v))}</${tag}>` : '';
       const ficha = (p.ficha ?? {}) as Record<string, unknown>;
       // Asset: supUtil = construida/útil y supTotal = terreno/total. Chilepropiedades muestra la construida en unos tipos
       // (floorArea) y la útil en otros (usableFloorArea), y el terreno siempre en plotArea.
@@ -114,7 +120,10 @@ ${usaConstruida ? area('floorArea', p.supUtil) : area('usableFloorArea', p.supUt
 </listing>`);
     }
   }
-  return { xml: `<?xml version="1.0" encoding="UTF-8"?>\n<listings>\n${lista.join('\n')}\n</listings>\n`, avisos: lista.length };
+  return {
+    xml: `<?xml version="1.0" encoding="UTF-8"?>\n<listings>\n${lista.join('\n')}\n</listings>\n`,
+    avisos: lista.length,
+  };
 }
 
 @Controller()
@@ -129,7 +138,9 @@ export class FeedsController {
   }
 
   private async clave(corredoraId: string, rotar = false) {
-    const fila = await this.db.registro.findUnique({ where: { corredoraId_coleccion_id: { corredoraId, coleccion: COLECCION, id: ID } } });
+    const fila = await this.db.registro.findUnique({
+      where: { corredoraId_coleccion_id: { corredoraId, coleccion: COLECCION, id: ID } },
+    });
     const actual = (fila?.datos as { token?: string } | null)?.token;
     if (actual && !rotar) return actual;
     const token = randomBytes(24).toString('base64url');
@@ -142,11 +153,16 @@ export class FeedsController {
   }
 
   private async propiedadesConAvisos(corredoraId: string, portal: string) {
-    return this.db.propiedad.findMany({
-      where: { corredoraId, eliminadoEn: null, archivada: false },
-      include: { fotos: { orderBy: { orden: 'asc' } }, captador: { select: { nombre: true, email: true, telefono: true } } },
-      orderBy: { codigo: 'asc' },
-    }).then((l) => l.filter((p) => Object.keys((p.portales as Record<string, unknown>)?.[portal] ?? {}).length));
+    return this.db.propiedad
+      .findMany({
+        where: { corredoraId, eliminadoEn: null, archivada: false },
+        include: {
+          fotos: { orderBy: { orden: 'asc' } },
+          captador: { select: { nombre: true, email: true, telefono: true } },
+        },
+        orderBy: { codigo: 'asc' },
+      })
+      .then((l) => l.filter((p) => Object.keys((p.portales as Record<string, unknown>)?.[portal] ?? {}).length));
   }
 
   private async resumen(corredoraId: string, token: string) {
@@ -166,8 +182,10 @@ export class FeedsController {
   }
 
   private async contacto(corredoraId: string): Promise<Contacto> {
-    const r = await this.db.registro.findUnique({ where: { corredoraId_coleccion_id: { corredoraId, coleccion: 'corredora_config', id: 'corredora' } } });
-    return ((r?.datos as { contacto?: Contacto } | null)?.contacto ?? {}) as Contacto;
+    const r = await this.db.registro.findUnique({
+      where: { corredoraId_coleccion_id: { corredoraId, coleccion: 'corredora_config', id: 'corredora' } },
+    });
+    return (r?.datos as { contacto?: Contacto } | null)?.contacto ?? {};
   }
 
   /** GET /v1/portales/feeds — las direcciones de los feeds de la corredora y cuántos avisos tiene cada uno (admin) */
@@ -191,7 +209,8 @@ export class FeedsController {
   @Header('Cache-Control', 'no-store')
   async leer(@Param('clave') clave: string, @Param('archivo') archivo: string) {
     const portal = archivo.replace(/\.xml$/i, '');
-    if (!(PORTALES_FEED as readonly string[]).includes(portal) || !/^[A-Za-z0-9_-]{20,80}$/.test(clave)) throw new NotFoundException();
+    if (!(PORTALES_FEED as readonly string[]).includes(portal) || !/^[A-Za-z0-9_-]{20,80}$/.test(clave))
+      throw new NotFoundException();
     const fila = await this.db.registro.findFirst({
       where: { coleccion: COLECCION, id: ID, eliminadoEn: null, datos: { path: ['token'], equals: clave } },
       select: { corredoraId: true },

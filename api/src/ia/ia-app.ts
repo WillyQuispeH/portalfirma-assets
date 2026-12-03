@@ -10,16 +10,8 @@
 //  · POST /v1/ia/transcribir  { audio (base64), mime }: audio → { texto, crudo, avisos } (TranscripcionService). Claude no
 //                           transcribe audio: usa la transcripción de OpenAI (OPENAI_CLAVE); sin ella responde 503.
 // Cada llamada queda en ia_consumo con uso «app:<tarea>» (IaService), para cobrarla a la corredora.
-/* eslint-disable @typescript-eslint/no-unsafe-assignment -- los mensajes y herramientas llegan en el formato de la API
-   de Anthropic y se pasan tal cual al SDK, que los valida */
-import {
-  Body,
-  Controller,
-  Get,
-  HttpException,
-  Post,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+
+import { Body, Controller, Get, HttpException, Post, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type Anthropic from '@anthropic-ai/sdk';
@@ -67,7 +59,11 @@ export class IaAppController {
 
   @Get('estado')
   async estado(@UsuarioActual() u: UsuarioToken) {
-    return { disponible: await this.ia.disponible(u.corredoraId), modelos: this.modelos, transcribir: await this.transcripcion.disponible(u.corredoraId) };
+    return {
+      disponible: await this.ia.disponible(u.corredoraId),
+      modelos: this.modelos,
+      transcribir: await this.transcripcion.disponible(u.corredoraId),
+    };
   }
 
   @Post('mensajes')
@@ -83,13 +79,19 @@ export class IaAppController {
       corto: { output_config: { effort: 'low' } },
     };
     try {
-      const r = await this.ia.mensaje(u.corredoraId, `app:${b.tarea}`, this.modelos[b.tarea], {
-        max_tokens: b.max_tokens ?? (b.tarea === 'corto' ? 1000 : 8000),
-        ...(b.system ? { system: b.system } : {}),
-        messages: b.messages as Anthropic.Beta.BetaMessageParam[],
-        ...(b.tools?.length ? { tools: b.tools as Anthropic.Beta.BetaTool[] } : {}),
-        ...ajustes[b.tarea],
-      }, u.sub);
+      const r = await this.ia.mensaje(
+        u.corredoraId,
+        `app:${b.tarea}`,
+        this.modelos[b.tarea],
+        {
+          max_tokens: b.max_tokens ?? (b.tarea === 'corto' ? 1000 : 8000),
+          ...(b.system ? { system: b.system } : {}),
+          messages: b.messages,
+          ...(b.tools?.length ? { tools: b.tools } : {}),
+          ...ajustes[b.tarea],
+        },
+        u.sub,
+      );
       return { model: r.model, content: r.content, stop_reason: r.stop_reason, usage: r.usage };
     } catch (e) {
       if (e instanceof SinIaError) throw new ServiceUnavailableException({ message: e.message, codigo: 'SIN_IA' });
@@ -110,6 +112,6 @@ export class IaAppController {
     @Body(new ZodPipe(transcribirEsquema)) b: z.infer<typeof transcribirEsquema>,
   ) {
     // { texto (ya normalizado), crudo, avisos }: ver transcripcion.ts
-    return this.transcripcion.transcribir(u.corredoraId, Buffer.from(b.audio, 'base64'), b.mime);
+    return this.transcripcion.transcribir(u.corredoraId, Buffer.from(b.audio, 'base64'), b.mime, 'app', u.sub);
   }
 }

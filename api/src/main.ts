@@ -16,7 +16,7 @@ async function bootstrap() {
   app.use('/v1/firmas-envio', json({ limit: '42mb' }));
   // el comprobante de un pago (base64) en las acciones de un negocio
   app.use(/^\/v1\/negocios\/[\w-]+\/acciones\/(pago|postarriendo)\/?$/, json({ limit: '30mb' }));
-  app.use('/v1/documentos', json({ limit: '30mb' }));   // el comprobante de pago (PDF o foto) llega en base64
+  app.use('/v1/documentos', json({ limit: '30mb' })); // el comprobante de pago (PDF o foto) llega en base64
   // una conversación del Agente completa (hasta 3 MB) y el lote que se sube al iniciar sesión
   app.use('/v1/agente/conversaciones', json({ limit: '8mb' }));
   // las reglas de la plataforma (hasta 2 MB) y los casos corregidos (lotes de hasta 50)
@@ -28,6 +28,11 @@ async function bootstrap() {
   // datos de la corredora (incluye el logo como imagen en base64, hasta ~550 KB) y plantillas (texto de todas las cláusulas)
   app.use('/v1/corredora/datos', json({ limit: '1mb' }));
   app.use('/v1/plantillas', json({ limit: '2mb' }));
+  // «enviar» de cada documento puede traer el PDF propio del corredor (hasta 20 MB) en vez del que arma Asset
+  app.use(
+    /^\/v1\/(cartas-oferta|mandatos-arriendo|mandatos-venta|promesas-compraventa|escrituras-compraventa|actas-entrega|ordenes-visita)\/enviar\/?$/,
+    json({ limit: '30mb' }),
+  );
   // KONVER firma el cuerpo tal cual llega: el webhook lo recibe crudo (Buffer) para verificar la firma
   app.use('/v1/konver/webhook', raw({ type: '*/*', limit: '200kb' }));
   // asset-channels firma cada evento (mensajes, leads): se recibe crudo para verificar la firma

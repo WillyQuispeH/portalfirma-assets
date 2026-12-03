@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 // Lectura del chat EXPORTADO desde WhatsApp («Exportar chat», .txt o .zip con fotos y audios): port de desktop/src/leads.js
 // (parsear, nombreDelChat, leerExportacion). Se reconoce por su formato (fecha, hora, nombre: mensaje), no por lo que diga el texto.
 //   iOS:     [16/10/26, 12:24:05] Nombre: texto          (adjuntos: \u200e<adjunto: 00000012-PHOTO-….jpg>)
@@ -12,10 +11,20 @@ const RE_IOS = new RegExp(String.raw`^\[${HORA}\]\s+(.*)$`, 'i');
 const RE_AND = new RegExp(String.raw`^${HORA}\s+[-–]\s+(.*)$`, 'i');
 const RE_ADJ_IOS = /<(?:adjunto|attached|archivo adjunto|anexo):\s*([^>]+)>/i;
 const RE_ADJ_AND = /^(.+?\.[a-z0-9]{2,5})\s+\((?:archivo adjunto|file attached|arquivo anexado)\)/i;
-const RE_OMITIDO = /^<?(multimedia omitido|media omitted|imagen omitida|image omitted|audio omitido|audio omitted|video omitido|video omitted|sticker omitido|sticker omitted|documento omitido|document omitted|gif omitido|gif omitted)>?$/i;
-const RE_SISTEMA = /cifrados de extremo a extremo|end-to-end encrypted|creó el grupo|created group|te añadió|added you|cambió el asunto|changed the subject|cambió su número|changed their phone|mensajes temporales|disappearing messages|security code changed|código de seguridad/i;
+const RE_OMITIDO =
+  /^<?(multimedia omitido|media omitted|imagen omitida|image omitted|audio omitido|audio omitted|video omitido|video omitted|sticker omitido|sticker omitted|documento omitido|document omitted|gif omitido|gif omitted)>?$/i;
+const RE_SISTEMA =
+  /cifrados de extremo a extremo|end-to-end encrypted|creó el grupo|created group|te añadió|added you|cambió el asunto|changed the subject|cambió su número|changed their phone|mensajes temporales|disappearing messages|security code changed|código de seguridad/i;
 const tipoArchivo = (f: string) =>
-  /\.(jpe?g|png|webp|heic|gif)$/i.test(f) ? 'imagen' : /\.(opus|ogg|m4a|mp3|aac|amr|wav)$/i.test(f) ? 'audio' : /\.(mp4|mov|3gp)$/i.test(f) ? 'video' : /\.vcf$/i.test(f) ? 'contacto' : 'documento';
+  /\.(jpe?g|png|webp|heic|gif)$/i.test(f)
+    ? 'imagen'
+    : /\.(opus|ogg|m4a|mp3|aac|amr|wav)$/i.test(f)
+      ? 'audio'
+      : /\.(mp4|mov|3gp)$/i.test(f)
+        ? 'video'
+        : /\.vcf$/i.test(f)
+          ? 'contacto'
+          : 'documento';
 
 export interface MensajeChat {
   fecha: string;
@@ -41,13 +50,19 @@ export function nombreDelChat(nombreArchivo: string): string | null {
     .pop()!
     .replace(/\.(zip|txt)$/i, '')
     .replace(/\s*\(\d+\)$/, '');
-  const m = b.match(/^(?:Chat de WhatsApp con|Chat de WhatsApp -|WhatsApp Chat with|WhatsApp Chat -|Conversa do WhatsApp com)\s+(.+)$/i);
+  const m = b.match(
+    /^(?:Chat de WhatsApp con|Chat de WhatsApp -|WhatsApp Chat with|WhatsApp Chat -|Conversa do WhatsApp com)\s+(.+)$/i,
+  );
   return m ? m[1].trim() : null;
 }
 
 /** el texto de un chat exportado → mensajes y participantes; null si no es un chat exportado de WhatsApp */
 export function parsear(texto: string, nombreArchivo = ''): ChatLeido | null {
-  const lineas = String(texto || '').replace(/^\ufeff/, '').replace(/[  ]/g, ' ').replace(/\r\n?/g, '\n').split('\n');
+  const lineas = String(texto || '')
+    .replace(/^\ufeff/, '')
+    .replace(/[  ]/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
   const crudos: { p: string[]; resto: string }[] = [];
   let estilo: 'ios' | 'android' | null = null;
   for (const l0 of lineas) {
@@ -80,7 +95,10 @@ export function parsear(texto: string, nombreArchivo = ''): ChatLeido | null {
       mensajes.push({ fecha, autor: null, texto: c.resto.trim(), tipo: 'sistema' });
       continue;
     }
-    const autor = c.resto.slice(0, i).replace(/^[\u200e\u200f~\s]+/, '').trim();
+    const autor = c.resto
+      .slice(0, i)
+      .replace(/^[\u200e\u200f~\s]+/, '')
+      .trim();
     let tx = c.resto.slice(i + 2).replace(/^[\u200e\u200f]+/, '');
     if (RE_SISTEMA.test(tx) && mensajes.length < 3) {
       mensajes.push({ fecha, autor: null, texto: tx.trim(), tipo: 'sistema' });
@@ -107,7 +125,10 @@ export function parsear(texto: string, nombreArchivo = ''): ChatLeido | null {
 
 /** la clave de un mensaje: así volver a importar el mismo chat agrega solo lo nuevo */
 export const claveMensaje = (m: Pick<MensajeChat, 'fecha' | 'autor' | 'texto' | 'archivo'>) =>
-  createHash('sha1').update(`${m.fecha}|${m.autor}|${m.texto.slice(0, 200)}|${m.archivo || ''}`).digest('hex').slice(0, 16);
+  createHash('sha1')
+    .update(`${m.fecha}|${m.autor}|${m.texto.slice(0, 200)}|${m.archivo || ''}`)
+    .digest('hex')
+    .slice(0, 16);
 
 // ---------------------------------------------------------------------------------------------- .zip mínimo
 export interface EntradaZip {
@@ -163,13 +184,20 @@ export function leerExportacion(bytes: Buffer, nombre: string): Exportacion {
   const esZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (!esZip) return { texto: bytes.toString('utf8'), nombre: nombre || 'chat.txt', medios: new Map() };
   const archivos = leerZip(bytes).filter((f) => !/(^|\/)(__MACOSX|\.)/.test(f.nombre));
-  const txt = archivos.find((f) => /(^|\/)_chat\.txt$/i.test(f.nombre)) || archivos.find((f) => /\.txt$/i.test(f.nombre));
+  const txt =
+    archivos.find((f) => /(^|\/)_chat\.txt$/i.test(f.nombre)) || archivos.find((f) => /\.txt$/i.test(f.nombre));
   if (!txt) throw new Error('El .zip no trae una conversación de WhatsApp (falta el archivo .txt).');
   const medios = new Map<string, () => Buffer>();
-  for (const f of archivos) if (f !== txt && f.nombre.split('/').pop()!.length < 120) medios.set(f.nombre.split('/').pop()!, f.bytes);
+  for (const f of archivos)
+    if (f !== txt && f.nombre.split('/').pop()!.length < 120) medios.set(f.nombre.split('/').pop()!, f.bytes);
   const nombreTxt = txt.nombre.split('/').pop()!;
-  return { texto: txt.bytes().toString('utf8'), nombre: nombreDelChat(nombreTxt) ? nombreTxt : nombre || nombreTxt, medios };
+  return {
+    texto: txt.bytes().toString('utf8'),
+    nombre: nombreDelChat(nombreTxt) ? nombreTxt : nombre || nombreTxt,
+    medios,
+  };
 }
 
 /** ¿este adjunto parece un chat exportado? (por su nombre; el contenido se confirma al leerlo) */
-export const pareceChat = (nombre: string, mime: string) => /\.(txt|zip)$/i.test(nombre) || /^(text\/plain|application\/zip|application\/x-zip)/i.test(mime);
+export const pareceChat = (nombre: string, mime: string) =>
+  /\.(txt|zip)$/i.test(nombre) || /^(text\/plain|application\/zip|application\/x-zip)/i.test(mime);

@@ -25,12 +25,12 @@ export class AnalisisLeadService {
   /** la IA lee una conversación (líneas «[DD/MM HH:MM] Cliente: …») y devuelve búsqueda, resumen, perfil, estado y próxima acción */
   async leerConversacion(corredoraId: string, conv: string): Promise<J> {
     if (conv.length > 14000) conv = '…\n' + conv.slice(-14000);
-    return (await this.ia.json({
+    return await this.ia.json({
       corredoraId,
       uso: 'observador',
       sistema: SISTEMA_LEAD,
       usuario: `EXTRAER_LEAD\nHoy: ${hoy()}\nCONVERSACION:\n${conv}`,
-    })) as J;
+    });
   }
 
   /** deja en el lead lo que la IA entendió (nunca pisa una próxima acción puesta a mano) */

@@ -59,7 +59,7 @@ async function ordenVisita(e, despues) {
         return { pdf: n.pdf || '' };
       },
       // si falla, la ventana muestra el error y sigue abierta
-      alConfirmar: async () => { const r = await api('assetEjecutar', 'asset_orden_visita', args); closeModal(); toast(`Orden de visita enviada a firmar: operación ${r.operacion}.`, 5000); despues ? despues(r) : abrirAgenda(); },
+      alConfirmar: async (pdf) => { const r = await api('assetEjecutar', 'asset_orden_visita', pdf ? { ...args, __pdf: pdf } : args); closeModal(); toast(`Orden de visita enviada a firmar: operación ${r.operacion}.`, 5000); despues ? despues(r) : abrirAgenda(); },
     }, { clave: 'modal-3', ancho: true });
   }, 'Para generar la orden de visita, inicia sesión con tu cuenta de Portalfirma.');
 }

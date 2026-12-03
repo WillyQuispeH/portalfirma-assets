@@ -41,7 +41,13 @@ export const PLANTILLAS: PlantillaCatalogo[] = [
     cuerpo:
       'Hola {{1}}, te escribe {{2}}. Te confirmo tu visita a la propiedad {{3}} el {{4}} a las {{5}}. ¿Me confirmas tu asistencia respondiendo SÍ? Si no puedes, avísame por aquí y buscamos otro horario.',
     variables: ['nombre', 'remitente', 'propiedad', 'fecha', 'hora'],
-    ejemplos: ['Ana', 'Pedro Soto, de Inmobiliaria Sur', 'Av. Providencia 1234, Providencia', 'sábado 15 de noviembre', '11:00'],
+    ejemplos: [
+      'Ana',
+      'Pedro Soto, de Inmobiliaria Sur',
+      'Av. Providencia 1234, Providencia',
+      'sábado 15 de noviembre',
+      '11:00',
+    ],
   },
   {
     nombre: 'asset_documento_revision',
@@ -52,7 +58,12 @@ export const PLANTILLAS: PlantillaCatalogo[] = [
     cuerpo:
       'Hola {{1}}, te escribe {{2}}. Te envío {{3}} para tu revisión, correspondiente a la propiedad {{4}}. Léelo con calma y respóndeme por aquí si lo apruebas o si quieres hacer algún comentario o cambio.',
     variables: ['nombre', 'remitente', 'documento', 'propiedad'],
-    ejemplos: ['Ana', 'Pedro Soto, de Inmobiliaria Sur', 'el contrato de arriendo (versión 1)', 'Av. Providencia 1234, Providencia'],
+    ejemplos: [
+      'Ana',
+      'Pedro Soto, de Inmobiliaria Sur',
+      'el contrato de arriendo (versión 1)',
+      'Av. Providencia 1234, Providencia',
+    ],
     botones: [{ tipo: 'QUICK_REPLY', texto: 'Enviar el documento' }],
   },
   {
@@ -64,7 +75,41 @@ export const PLANTILLAS: PlantillaCatalogo[] = [
     cuerpo:
       'Hola {{1}}, te recuerdo tu visita agendada para el {{2}} a las {{3}}. Propiedad: {{4}}. Interesado: {{5}}. Negocio: {{6}}. Que tengas una buena visita.',
     variables: ['nombre', 'fecha', 'hora', 'propiedad', 'interesado', 'negocio'],
-    ejemplos: ['Pedro', 'sábado 15 de noviembre', '11:00', 'PF-1001 · Av. Providencia 1234', 'Ana Pérez · +56 9 1111 2233', 'NG-0042'],
+    ejemplos: [
+      'Pedro',
+      'sábado 15 de noviembre',
+      '11:00',
+      'PF-1001 · Av. Providencia 1234',
+      'Ana Pérez · +56 9 1111 2233',
+      'NG-0042',
+    ],
+  },
+  {
+    nombre: 'asset_firma_documento',
+    titulo: 'Aviso de firma al corredor',
+    uso: 'Avisa al corredor que alguien firmó un documento que él envió (o que ya lo firmaron todos), aunque no haya escrito en 24 h.',
+    categoria: 'UTILITY',
+    idioma: 'es',
+    cuerpo:
+      'Hola {{1}}, hay novedades en la firma del documento «{{2}}»: {{3}}. Seguimiento: {{4}}\n\nMensaje automático de Asset.',
+    variables: ['nombre', 'documento', 'estado_firma', 'seguimiento'],
+    ejemplos: [
+      'Pedro',
+      'Orden de visita',
+      'Ana Pérez firmó; han firmado 1 de 2',
+      'https://cliente.portalfirma.cl/c?o=12345',
+    ],
+  },
+  {
+    nombre: 'asset_aprobacion_portal',
+    titulo: 'Aprobación en Portal Inmobiliario',
+    uso: 'Avisa al administrador que un corredor pidió publicar, actualizar, pausar, reactivar o finalizar un aviso en Portal Inmobiliario y espera su aprobación.',
+    categoria: 'UTILITY',
+    idioma: 'es',
+    cuerpo:
+      'Hola {{1}}, hay una solicitud en Asset que espera tu aprobación: {{2}} en Portal Inmobiliario. Apruébala o recházala en la ficha de la propiedad.',
+    variables: ['nombre', 'solicitud'],
+    ejemplos: ['Pedro', 'Ana Pérez pide publicar PF-7001 (venta)'],
   },
   {
     nombre: 'nuevo_lead_asignado',
@@ -75,8 +120,18 @@ export const PLANTILLAS: PlantillaCatalogo[] = [
     cuerpo:
       'Hola {{1}}, tienes un nuevo lead asignado en Asset. Interesado: {{2}}. Celular: {{3}}. Correo: {{4}}. Busca: {{5}}. Propiedad: {{6}}. Canal: {{7}}. Toca el botón para escribirle directo.',
     variables: ['nombre', 'lead_nombre', 'lead_celular', 'lead_correo', 'lead_busca', 'propiedad', 'lead_canal'],
-    ejemplos: ['Pedro', 'Ana Pérez', '+56 9 1111 2233', 'ana@correo.cl', 'Arriendo depto 2D en Ñuñoa', 'PF-1001 · Av. Providencia 1234', 'Instagram'],
-    botones: [{ tipo: 'URL', texto: 'Mensaje', ruta: '/whatsapp/lead/', variable: 'lead_enlace', ejemplo: 'a1b2c3d4e5f6a7b8' }],
+    ejemplos: [
+      'Pedro',
+      'Ana Pérez',
+      '+56 9 1111 2233',
+      'ana@correo.cl',
+      'Arriendo depto 2D en Ñuñoa',
+      'PF-1001 · Av. Providencia 1234',
+      'Instagram',
+    ],
+    botones: [
+      { tipo: 'URL', texto: 'Mensaje', ruta: '/whatsapp/lead/', variable: 'lead_enlace', ejemplo: 'a1b2c3d4e5f6a7b8' },
+    ],
   },
   {
     nombre: 'asset_primer_contacto',
@@ -84,8 +139,7 @@ export const PLANTILLAS: PlantillaCatalogo[] = [
     uso: 'El corredor le escribe por primera vez a un interesado: al responder se abre la conversación y sale su mensaje.',
     categoria: 'UTILITY',
     idioma: 'es',
-    cuerpo:
-      'Hola {{1}}, te escribe {{2}} por {{3}}. Respóndeme este mensaje para continuar la conversación por aquí.',
+    cuerpo: 'Hola {{1}}, te escribe {{2}} por {{3}}. Respóndeme este mensaje para continuar la conversación por aquí.',
     variables: ['nombre', 'remitente', 'motivo'],
     ejemplos: ['Ana', 'Pedro Soto, de Inmobiliaria Sur', 'tu consulta'],
     botones: [{ tipo: 'QUICK_REPLY', texto: 'Continuar' }],
@@ -158,7 +212,8 @@ export function plantillaParaMeta(p: PlantillaCatalogo, apiUrl: string, nombre =
 
 /** una plantilla propia de la corredora (no es de Asset): se valida lo que Meta rechazaría de entrada */
 export function validarPropia(o: { nombre: string; cuerpo: string; ejemplos: string[]; botones?: string[] }) {
-  if (!/^[a-z0-9_]{1,60}$/.test(o.nombre)) return 'El nombre solo puede llevar minúsculas, números y «_» (hasta 60 caracteres).';
+  if (!/^[a-z0-9_]{1,60}$/.test(o.nombre))
+    return 'El nombre solo puede llevar minúsculas, números y «_» (hasta 60 caracteres).';
   if (PLANTILLAS.some((p) => versionDe(o.nombre).base === p.nombre || o.nombre === p.nombre))
     return 'Ese nombre es de una plantilla de Asset.';
   const cuerpo = o.cuerpo.trim();
@@ -169,7 +224,8 @@ export function validarPropia(o: { nombre: string; cuerpo: string; ejemplos: str
     return 'Las variables van seguidas: {{1}}, {{2}}, {{3}}…';
   if (o.ejemplos.length !== n || o.ejemplos.some((e) => !e.trim()))
     return n ? `Escribe un ejemplo para cada una de las ${n} variables.` : 'Sin variables no se llevan ejemplos.';
-  if (/^\{\{/.test(cuerpo) || /\}\}[.!?¡¿\s]*$/.test(cuerpo)) return 'El texto no puede empezar ni terminar con una variable.';
+  if (/^\{\{/.test(cuerpo) || /\}\}[.!?¡¿\s]*$/.test(cuerpo))
+    return 'El texto no puede empezar ni terminar con una variable.';
   if ((o.botones?.length ?? 0) > 3) return 'Hasta 3 botones de respuesta rápida.';
   if (o.botones?.some((b) => !b.trim() || b.trim().length > 25)) return 'Cada botón lleva texto (hasta 25 caracteres).';
   return null;
@@ -177,13 +233,21 @@ export function validarPropia(o: { nombre: string; cuerpo: string; ejemplos: str
 
 /** los componentes para ENVIAR la plantilla con los campos que entrega Asset (por nombre, no por posición) */
 export function componentesEnvio(p: PlantillaCatalogo, campos: Record<string, string | null | undefined>) {
-  const v = (k: string) => String(campos[k] ?? '').replace(/\s+/g, ' ').trim() || '-';
+  const v = (k: string) =>
+    String(campos[k] ?? '')
+      .replace(/\s+/g, ' ')
+      .trim() || '-';
   const comp: Record<string, unknown>[] = [];
   if (p.variables.length)
     comp.push({ type: 'body', parameters: p.variables.map((k) => ({ type: 'text', text: v(k) })) });
   (p.botones ?? []).forEach((b, i) => {
     if (b.tipo === 'URL' && b.variable)
-      comp.push({ type: 'button', sub_type: 'url', index: String(i), parameters: [{ type: 'text', text: v(b.variable) }] });
+      comp.push({
+        type: 'button',
+        sub_type: 'url',
+        index: String(i),
+        parameters: [{ type: 'text', text: v(b.variable) }],
+      });
   });
   return comp;
 }

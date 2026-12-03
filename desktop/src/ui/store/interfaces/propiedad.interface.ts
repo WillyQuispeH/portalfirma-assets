@@ -68,6 +68,8 @@ export interface IAvisoPortal {
   permalink?: string;
   url?: string; // el enlace del aviso en portales que no son Portal Inmobiliario (TOCTOC, Chilepropiedades…)
   error?: string;
+  /** lo que un corredor pidió y espera al administrador (publicar, actualizar, pausar, activar, finalizar) */
+  pendientes?: Record<string, { en: string; por?: string }>;
 }
 
 // interesado que llegó desde un aviso

@@ -577,7 +577,13 @@ export class EvaluacionService {
         ...x,
         personas,
         decision: global,
-        estado: global ? 'revisada' : x.estado === 'revisada' ? (personas.every((q) => q.completa) ? 'completa' : 'solicitada') : x.estado,
+        estado: global
+          ? 'revisada'
+          : x.estado === 'revisada'
+            ? personas.every((q) => q.completa)
+              ? 'completa'
+              : 'solicitada'
+            : x.estado,
       };
       texto = `Evaluación: ${p.nombre} (${p.rol === 'aval' ? 'aval' : 'arrendatario'}) ${b.decision === 'pendiente' ? 'vuelve a quedar sin decidir' : b.decision === 'aprobada' ? 'aprobado' : 'rechazado'} por ${por}${global ? ` · evaluación ${global.estado === 'aprobada' ? 'aprobada' : 'rechazada'}` : ''}`;
     } else {
@@ -624,7 +630,10 @@ export class EvaluacionService {
           const bytes = await this.r2.bajar(a.clave);
           const contenido: Anthropic.Beta.BetaContentBlockParam =
             a.tipo === 'application/pdf'
-              ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: bytes.toString('base64') } }
+              ? {
+                  type: 'document',
+                  source: { type: 'base64', media_type: 'application/pdf', data: bytes.toString('base64') },
+                }
               : { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: bytes.toString('base64') } };
           const lectura = await this.ia.leerDocumento({
             corredoraId: u.corredoraId,
@@ -638,7 +647,7 @@ export class EvaluacionService {
               },
             ],
           });
-          a.datos = typeof lectura.datos === 'object' && lectura.datos ? (lectura.datos as J) : {};
+          a.datos = typeof lectura.datos === 'object' && lectura.datos ? lectura.datos : {};
           a.resumen = String(lectura.resumen ?? a.resumen).slice(0, 600);
           a.legible = lectura.legible !== false;
           a.alertas = Array.isArray(lectura.alertas) ? lectura.alertas.map(String).slice(0, 8) : [];

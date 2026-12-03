@@ -359,7 +359,7 @@ export class LeadsAccionesService {
             medios++;
             if (m0.tipo === 'audio' && transcritos < 10) {
               transcritos++;
-              const t = await this.transcripcion.transcribir(u.corredoraId, buf, /m4a|mp4/.test(ext) ? 'audio/mp4' : 'audio/ogg').catch(() => null);
+              const t = await this.transcripcion.transcribir(u.corredoraId, buf, /m4a|mp4/.test(ext) ? 'audio/mp4' : 'audio/ogg', 'chat-importado', u.sub).catch(() => null);
               if (t?.texto) m.datos = { ...m.datos, transcripcion: t.texto };
             }
           }
