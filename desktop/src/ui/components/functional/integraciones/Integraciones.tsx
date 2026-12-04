@@ -13,11 +13,13 @@ import Badge from '../../ui/Badge';
 import Boton from '../../ui/Boton';
 import Input from '../../ui/Input';
 import Icono from '../../ui/Icono';
+import Switch from '../../ui/Switch';
+import Select from '../../ui/Select';
 import Esqueleto, { EsqueletoZona } from '../../ui/Esqueleto';
 import { useIntegraciones } from '../../../store/hooks/useIntegraciones.hook';
 import { useCuenta } from '../../../store/hooks/useCuenta.hook';
 import { useAcceso } from '../../../store/hooks/useAcceso.hook';
-import { integracionesService as svc, type IChilepropiedadesEstado, type IConvectaEstado, type IGoogleEstado, type IPfApiEstado } from '../../../store/services/integraciones.service';
+import { integracionesService as svc, type IChilepropiedadesEstado, type IConvectaEstado, type IGoogleEstado, type IPfApiEstado, type ISitioWebEstado } from '../../../store/services/integraciones.service';
 import { refrescarCuenta } from '../cuenta/controlador';
 import { abrirConfiguracion } from './controlador';
 import { abrirPublicaciones, abrirUrl, pedirInicioSesion, toast } from '../../../utils/app';
@@ -26,7 +28,7 @@ import { LogoPortal } from '../publicaciones/comun';
 import { abrirCorreoPortal } from './CorreoPortal';
 import type { IPortal } from '../../../store/interfaces/publicacion.interface';
 import type { IUsuarioAsset } from '../../../store/interfaces/acceso.interface';
-import { fechaHora } from '../../../utils/formato';
+import { fecha, fechaHora } from '../../../utils/formato';
 import type { ICanal, IMetaConexion, IMetaEstado, IMlEstado } from '../../../store/interfaces/integraciones.interface';
 
 // ---------------------------------------------------------------- piezas
@@ -271,11 +273,13 @@ export function IntegracionesContenido() {
                     onClick={() => accion('ml', svc.mlConectar, 'Mercado Libre conectado.')}>Conectar</Boton>)}
             </Fila>
           )}
-          {portales.filter((x) => x.id !== 'pi' && x.via !== 'api').map((x) => (
+          {portales.filter((x) => x.id !== 'pi' && x.via !== 'api' && x.via !== 'web').map((x) => (
             <PortalFeed key={x.id} x={x} admin={admin} yo={yo ?? null} alCambiar={cargarPortales} />
           ))}
         </Lista>
       </Card>
+
+      <SitioWeb admin={admin} />
 
       <Card titulo="Google: calendario y Drive" subtitulo="Cada persona conecta su propia cuenta (el administrador también). El administrador conecta además la cuenta de la empresa, que todos usan como copia extra.">
         <Lista>
@@ -648,5 +652,118 @@ function Canal({ c, cuentaLista, local }: { c: ICanal; cuentaLista: boolean; loc
         </Boton>
       )}
     </Fila>
+  );
+}
+
+// ---------------------------------------------------------------- Sitio web (API pública de la corredora)
+// La web propia de la corredora muestra lo que se publica en Asset (canal «Sitio web» o «publicar todo») y su formulario
+// crea leads. Aquí el administrador crea las llaves, autoriza los dominios y elige qué se publica.
+
+function SitioWeb({ admin }: { admin: boolean }) {
+  const [e, setE] = useState<ISitioWebEstado | null>(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [dominios, setDominios] = useState('');
+  const [nueva, setNueva] = useState<{ nombre: string; tipo: 'publica' | 'secreta' } | null>(null);
+  const [creada, setCreada] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState<string | null>(null);
+  const tomar = (d?: ISitioWebEstado) => { if (!d) return; setE(d); setDominios(d.dominios.join(', ')); };
+  useEffect(() => {
+    if (!admin) return;
+    svc.sitioWeb().then((r) => { if (r.ok) tomar(r.data); else setError(r.error || 'No se pudo leer.'); }).catch((x: Error) => setError(x.message));
+  }, [admin]);
+  const correr = async (id: string, fn: () => ReturnType<typeof svc.sitioWeb>, listo?: string) => {
+    setOcupado(id);
+    const r = await fn().catch((x: Error) => ({ ok: false, error: x.message, data: undefined }));
+    setOcupado(null);
+    if (!r.ok) { toast(r.error || 'No se pudo completar.', 6000); return null; }
+    tomar(r.data); if (listo) toast(listo);
+    return r.data ?? null;
+  };
+  const copiar = (t: string, listo: string) => navigator.clipboard.writeText(t).then(() => toast(listo), () => toast(t, 10000));
+  const listaDominios = dominios.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  const dominiosCambiaron = !!e && listaDominios.join(',') !== e.dominios.join(',');
+  const sub = 'Tu web muestra las propiedades que publicas en Asset y los contactos de su formulario llegan a Leads.';
+
+  if (!admin) return (
+    <Card titulo="Sitio web" subtitulo={sub}>
+      <p className="tw:m-0 tw:text-sm tw:text-muted">Lo configura el administrador de la corredora.</p>
+    </Card>
+  );
+  return (
+    <Card titulo="Sitio web" subtitulo={sub}>
+      <Lista>
+        <Fila id="sitioWeb" logo={<LogoPortal id="web" nombre="Sitio web" />} nombre="API del sitio web"
+          detalle={!e ? (error || 'Cargando…') : `${e.propiedades} ${e.propiedades === 1 ? 'propiedad publicada' : 'propiedades publicadas'} · ${e.llaves.length} ${e.llaves.length === 1 ? 'llave' : 'llaves'}`}
+          estado={!e ? (error ? 'atencion' : 'sin-conectar') : e.llaves.length ? 'conectado' : 'sin-conectar'}>
+          {e && <Boton tamano="sm" variante="secundario" icono="link" onClick={() => abrirUrl(e.documentacion)}>Documentación</Boton>}
+          {e && <Boton tamano="sm" icono="plus" onClick={() => { setCreada(null); setNueva(nueva ? null : { nombre: '', tipo: 'publica' }); }}>{nueva ? 'Cerrar' : 'Nueva llave'}</Boton>}
+        </Fila>
+
+        {nueva && (
+          <form className="tw:flex tw:flex-col tw:gap-ui tw:pl-[52px]"
+            onSubmit={async (ev) => { ev.preventDefault(); const d = await correr('llave', () => svc.sitioWebCrearLlave({ nombre: nueva.nombre.trim(), tipo: nueva.tipo })); if (d?.llave) { setCreada(d.llave); setNueva(null); } }}>
+            <div className="tw:flex tw:flex-wrap tw:items-end tw:justify-end tw:gap-ui">
+              <Input id="swNombre" autoFocus clasesCampo="tw:flex-1 tw:min-w-[200px]" etiqueta="Nombre" placeholder="Web principal" maxLength={60}
+                value={nueva.nombre} onChange={(ev) => setNueva({ ...nueva, nombre: ev.target.value })} />
+              <Select id="swTipo" clasesCampo="tw:min-w-[220px]" etiqueta="Tipo" value={nueva.tipo}
+                onChange={(ev) => setNueva({ ...nueva, tipo: ev.target.value as 'publica' | 'secreta' })}
+                opciones={[['publica', 'Pública (navegador)'], ['secreta', 'Secreta (servidor)']]} />
+              <Boton variante="secundario" tamano="lg" type="button" onClick={() => setNueva(null)}>Cancelar</Boton>
+              <Boton tamano="lg" type="submit" cargando={ocupado === 'llave'} disabled={!nueva.nombre.trim()}>Crear</Boton>
+            </div>
+            <NotasForm items={[
+              'Pública: va en el código de la web y solo funciona en tus dominios.',
+              'Secreta: solo en el servidor de la web. Nunca en el navegador.',
+            ]} />
+          </form>
+        )}
+
+        {creada && (
+          <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-3 tw:pl-[52px]">
+            <div className="tw:flex tw:flex-1 tw:min-w-[260px] tw:flex-col tw:gap-1">
+              <code className="tw:break-all tw:text-[13px]" data-sw="llave">{creada}</code>
+              <span className="tw:text-xs tw:text-muted">Cópiala ahora: no se vuelve a mostrar.</span>
+            </div>
+            <Boton variante="secundario" onClick={() => setCreada(null)}>Listo</Boton>
+            <Boton icono="link" onClick={() => copiar(creada, 'Llave copiada.')}>Copiar</Boton>
+          </div>
+        )}
+
+        {e?.llaves.map((l) => (
+          <div key={l.id}>
+            <ItemLista data-sw-llave={l.id} media={<Logo icono="link" color={l.tipo === 'publica' ? '#0e7490' : '#334155'} />}
+              titulo={l.nombre} detalle={`${l.tipo === 'publica' ? 'Pública' : 'Secreta'} · ${l.prefijo}… · creada el ${fecha(l.creada)}`}
+              derecha={<Boton tamano="sm" variante="fantasma" onClick={() => setBorrando(borrando === l.id ? null : l.id)}>{borrando === l.id ? 'Cerrar' : 'Eliminar'}</Boton>} />
+            {borrando === l.id && (
+              <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-3 tw:pl-[52px] tw:pt-3">
+                <p className="tw:m-0 tw:flex-1 tw:min-w-[240px] tw:text-[13px] tw:text-muted">La web que use esta llave deja de mostrar las propiedades.</p>
+                <Boton variante="secundario" onClick={() => setBorrando(null)}>Cancelar</Boton>
+                <Boton variante="peligro" cargando={ocupado === 'borrar'} onClick={async () => { if (await correr('borrar', () => svc.sitioWebBorrarLlave(l.id), 'Llave eliminada.')) setBorrando(null); }}>Eliminar</Boton>
+              </div>
+            )}
+          </div>
+        ))}
+
+        {e && (
+          <form className="tw:flex tw:flex-col tw:gap-ui"
+            onSubmit={(ev) => { ev.preventDefault(); void correr('dominios', () => svc.sitioWebAjustar({ dominios: listaDominios }), 'Dominios guardados.'); }}>
+            <div className="tw:flex tw:flex-wrap tw:items-end tw:justify-end tw:gap-ui">
+              <Input id="swDominios" clasesCampo="tw:flex-1 tw:min-w-[260px]" etiqueta="Dominios autorizados" placeholder="micorredora.cl, *.micorredora.cl"
+                value={dominios} onChange={(ev) => setDominios(ev.target.value)} />
+              <Boton tamano="lg" type="submit" cargando={ocupado === 'dominios'} disabled={!dominiosCambiaron}>Guardar</Boton>
+            </div>
+            <NotasForm items={['Separados por coma. La llave pública solo funciona en estos dominios. Para probar, agrega «localhost».']} />
+          </form>
+        )}
+
+        {e && (
+          <Switch activo={e.publicarTodo} deshabilitado={ocupado === 'todo'}
+            alCambiar={(v) => void correr('todo', () => svc.sitioWebAjustar({ publicarTodo: v }), v ? 'Se publican todas las disponibles.' : 'Solo salen las que publiques una por una.')}
+            etiqueta="Publicar todas las propiedades disponibles"
+            descripcion="Apagado: solo salen las que publiques en Publicar › Sitio web. Las que retires de ahí no salen nunca." />
+        )}
+      </Lista>
+    </Card>
   );
 }

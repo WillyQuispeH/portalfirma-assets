@@ -22,6 +22,8 @@ const PORTALES = {
   broku: { id: 'broku', nombre: 'Broku', via: 'feed', enTramite: true, detalle: 'Portal con mapa de precios. Estamos coordinando la conexión; cuando esté lista, podrás publicar desde aquí.', maxTitulo: 70, correo: null },
   toctoc: { id: 'toctoc', nombre: 'TOCTOC', via: 'acuerdo', detalle: 'Para publicar hace falta un acuerdo comercial con TOCTOC. Cuando esté firmado, lo activamos en Asset.', maxTitulo: 70 },
   yapo: { id: 'yapo', nombre: 'Yapo', via: 'acuerdo', detalle: 'Para publicar hace falta un acuerdo con su equipo comercial. Cuando esté listo, lo activamos en Asset.', maxTitulo: 70 },
+  // la web propia de la corredora: la lee por la API del sitio web (api/src/sitio-web); no hay nada que activar
+  web: { id: 'web', nombre: 'Sitio web', via: 'web', detalle: 'Tu propia web muestra las propiedades que publiques aquí. Las llaves y los dominios están en Configuración › Integraciones › Sitio web.', maxTitulo: 80 },
 };
 // TOCTOC por API (KONVER): se conecta con las llaves que entrega TOCTOC a las corredoras con plan activo
 const TOCTOC_API = { via: 'api', detalle: 'Publica, actualiza y retira tus avisos desde Asset. Exige ubicación en el mapa, 3 fotos y una descripción de 50 caracteres o más.' };
@@ -47,6 +49,7 @@ function crear({ ml, ai, cambiarPropiedad }) {
     const piOk = ml.tokensOk();
     return Object.keys(PORTALES).map(def).map((x) => {
       if (x.id === 'toctoc' && x.via === 'api') { const ok = ml.toctocOk(); return { ...x, listo: ok, estado: ok ? 'Cuenta conectada' : 'Falta conectar la cuenta', token: false, feedUrl: null, desde: null, acciones: ACCIONES }; }
+      if (x.id === 'web') return { ...x, listo: true, estado: 'Siempre disponible', token: false, feedUrl: null, desde: null, acciones: ACCIONES };
       if (PAUSADOS.has(x.id)) return { ...x, listo: false, pausado: true, estado: 'Desactivado por ahora', token: false, feedUrl: null, desde: null, acciones: ACCIONES };
       const c = cfgPortal(x.id);
       const listo = x.id === 'pi' ? piOk : !!c.activo;
@@ -55,7 +58,7 @@ function crear({ ml, ai, cambiarPropiedad }) {
     });
   }
   function configurar(id, cambios) {
-    if (!PORTALES[id] || id === 'pi') throw err('Portal no válido.'); if (PAUSADOS.has(id)) throw err(`${PORTALES[id].nombre} está desactivado por ahora.`);
+    if (!PORTALES[id] || id === 'pi' || id === 'web') throw err('Portal no válido.'); if (PAUSADOS.has(id)) throw err(`${PORTALES[id].nombre} está desactivado por ahora.`);
     const ok = {}; if ('activo' in cambios) ok.activo = !!cambios.activo; if ('token' in cambios) ok.token = String(cambios.token || '').trim() || null; if ('feedUrl' in cambios) ok.feedUrl = String(cambios.feedUrl || '').trim() || null; if ('nota' in cambios) ok.nota = String(cambios.nota || '').slice(0, 300);
     if (ok.activo && !cfgPortal(id).desde) ok.desde = hoy();
     guardarCfg(id, ok);
@@ -115,6 +118,7 @@ function crear({ ml, ai, cambiarPropiedad }) {
       try {
         if (P.via === 'api' && id === 'toctoc') { const p1 = await ml.toctocPublicar(propId, op); const a = aviso(p1 || inmo.obtener(propId), 'toctoc', op); out.push({ portal: id, ok: true, estado: 'Publicado', url: a?.url || null }); continue; }
         if (id === 'pi') { await ml.publicar(propId, op, { tipoAviso: opciones.tipoAviso }); const a = aviso(inmo.obtener(propId), 'pi', op); out.push({ portal: id, ok: true, estado: a?.status === 'active' ? 'Publicado' : 'Enviado', url: a?.permalink || null }); continue; }
+        if (id === 'web') { guardarAviso(propId, id, op, { status: 'publicada', desde: aviso(p, id, op)?.desde || hoy(), destacado: !!opciones.destacado?.[id] }, `Publicada en el sitio web (${op})`); out.push({ portal: id, ok: true, estado: 'Publicada en tu sitio web' }); continue; }
         const c = cfgPortal(id);
         if (!c.activo) { guardarAviso(propId, id, op, { status: 'pendiente', solicitado: hoy() }, `Publicación en ${P.nombre} (${op}) en espera: falta activar la integración`); out.push({ portal: id, ok: true, estado: 'En espera de la integración', espera: true }); continue; }
         guardarAviso(propId, id, op, { status: 'en_feed', desde: aviso(p, id, op)?.desde || hoy(), destacado: !!opciones.destacado?.[id] }, `Incluida en el feed de ${P.nombre} (${op})`);
@@ -183,7 +187,7 @@ function crear({ ml, ai, cambiarPropiedad }) {
 
   // Direcciones públicas de los feeds (las sirve la API con una clave secreta por corredora; solo las ve el administrador)
   async function feedsServidor(rotar = false) {
-    if (MOCK) { const feeds = {}; for (const id of Object.keys(PORTALES)) if (id !== 'pi') feeds[id] = { url: `https://api.prueba.test/v1/feeds/clave-de-prueba/${id}.xml`, avisos: feed(id).avisos }; return { feeds }; }
+    if (MOCK) { const feeds = {}; for (const id of Object.keys(PORTALES)) if (id !== 'pi' && id !== 'web') feeds[id] = { url: `https://api.prueba.test/v1/feeds/clave-de-prueba/${id}.xml`, avisos: feed(id).avisos }; return { feeds }; }
     return require('./asset').llamar(rotar ? 'POST' : 'GET', rotar ? '/portales/feeds/rotar' : '/portales/feeds', rotar ? {} : undefined);
   }
 

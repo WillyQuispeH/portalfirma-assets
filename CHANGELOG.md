@@ -5,6 +5,56 @@ Las versiones vigentes están en [VERSION.md](./VERSION.md).
 
 ---
 
+## [2026-12-04] API del sitio web de las corredoras — Willy Quispe
+**Rama:** `migracion-react-y-api`
+**Servicios:** `api` 1.1.0 → 1.2.0 · `asset-admin` 1.1.0 → 1.2.0 · `desktop` 0.18.32 → 0.18.33
+
+### api — v1.2.0 (MINOR)
+**Fecha:** 2026-12-04
+**Descripción:** API pública para que la web propia de cada corredora muestre sus propiedades y reciba contactos como leads, con llaves por corredora y documentación.
+
+Archivos modificados:
+- controllers / services
+  - `api/src/sitio-web/sitio-web.ts` [NUEVO]:
+    - Llaves pública (`pk_live_…`, solo desde dominios autorizados) y secreta (`sk_live_…`, solo desde servidor), guardadas como hash en registros › `sitio_web`.
+    - Qué sale en la web: lo publicado en el canal «Sitio web» y, con «publicar todo», todas las disponibles; nunca lo pausado/retirado, archivado, vendido o arrendado.
+    - Rutas `GET/PUT /v1/sitio-web`, `POST/DELETE /v1/sitio-web/llaves` (ADMIN) y `/v1/soporte/sitio-web` (soporte, para asset-admin).
+  - `api/src/sitio-web/publico.ts` [NUEVO]:
+    - `/v1/publico`: `propiedades` (filtros, orden, páginas), `propiedades/:codigo`, `similares`, `destacadas`, `filtros`, `corredora`, `corredores`, `logo/:corredoraId`.
+    - `POST /v1/publico/contacto`: crea o suma al lead (canal `web`), avisa por WhatsApp al captador; trampa para robots y 5 envíos por minuto.
+  - `api/src/sitio-web/docs.ts` [NUEVO]:
+    - Documentación en `/v1/publico/docs` y OpenAPI 3.1 en `/v1/publico/openapi.json`.
+  - `api/src/main.ts` [ACTUALIZADO]:
+    - CORS y `Cross-Origin-Resource-Policy` para `/v1/publico`.
+  - `api/src/propiedades/feeds.ts` [ACTUALIZADO]:
+    - La dirección de los feeds de portales llevaba `/feeds/…` sin `/v1`.
+- tests
+  - `api/test/sitio-web-unit.js` [NUEVO]: 47 pruebas (qué sale, filtros, privacidad, dominios, documentación).
+  - `api/test/feeds-unit.js` [ACTUALIZADO]: base pública sin `/v1`, como en producción.
+
+### asset-admin — v1.2.0 (MINOR)
+**Fecha:** 2026-12-04
+**Descripción:** Soporte crea y revoca las llaves del sitio web de cada corredora.
+
+Archivos modificados:
+- components
+  - `asset-admin/src/components/functional/SitioWeb.tsx` [NUEVO]: llaves (crear, ver una vez, revocar), dominios autorizados y «publicar todo», en Integraciones de la corredora.
+  - `asset-admin/src/components/functional/Integraciones.tsx` [ACTUALIZADO]: muestra la sección Sitio web.
+- services
+  - `asset-admin/src/store/services/sitio-web.service.ts` [NUEVO].
+
+### desktop — v0.18.33 (PATCH)
+**Fecha:** 2026-12-04
+**Descripción:** Canal «Sitio web» en Publicar y sección Sitio web en Configuración › Integraciones.
+
+Archivos modificados:
+- `desktop/src/publicaciones.js` [ACTUALIZADO]: portal `web` (siempre disponible; publicar/pausar/retirar).
+- `desktop/src/ui/components/functional/integraciones/Integraciones.tsx` [ACTUALIZADO]: tarjeta Sitio web (llaves, dominios, publicar todo, documentación).
+- `desktop/src/main.js`, `desktop/src/preload.js`, `desktop/src/ui/store/services/integraciones.service.ts` [ACTUALIZADO]: IPC `sw:*`.
+- `desktop/src/ui/components/functional/publicaciones/comun.tsx`, `CardsPortales.tsx`, `publicacion.interface.ts` [ACTUALIZADO]: vía `web`.
+
+---
+
 ## [2026-12-03] Traer leads de Meta, despliegue de channels y admin, consumo de transcripción — Willy Quispe
 **Rama:** `migracion-react-y-api`
 **Servicios:** `api` 1.0.0 → 1.1.0 · `asset-admin` 1.0.0 → 1.1.0 · `asset-channels` 1.0.0 → 1.1.0 · `desktop` 0.18.31 → 0.18.32

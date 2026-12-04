@@ -55,7 +55,7 @@ const contacto = { nombre: 'Corredora Demo', email: 'ventas@demo.cl', whatsapp: 
     propiedad: { findMany: async () => props },
     corredora: { findUnique: async () => ({ nombre: 'Corredora Demo SpA' }) },
   };
-  const c = new FeedsController(db, { get: () => 'https://api.test/v1' });
+  const c = new FeedsController(db, { get: () => 'https://api.test' });
   const u = { sub: 'adm', corredoraId: 'c1', rol: 'ADMIN', sid: 's' };
   const r1 = await c.direcciones(u); const r2 = await c.direcciones(u);
   const url = r1.feeds.chilepropiedades.url;

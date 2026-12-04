@@ -2,7 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { json, raw, urlencoded } from 'express';
+import { json, raw, urlencoded, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import type { Env } from './config/env';
@@ -37,6 +37,25 @@ async function bootstrap() {
   app.use('/v1/konver/webhook', raw({ type: '*/*', limit: '200kb' }));
   // asset-channels firma cada evento (mensajes, leads): se recibe crudo para verificar la firma
   app.use('/v1/canales/eventos', raw({ type: '*/*', limit: '1mb' }));
+  // API del sitio web de cada corredora (/v1/publico): la llaman webs de otros dominios. El guardia de la llave decide quién
+  // entra (dominios autorizados); aquí solo se responde la consulta previa del navegador y se deja leer la respuesta.
+  app.use('/v1/publico', (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Vary', 'Origin');
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Expose-Headers', 'ETag');
+    }
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+      res.setHeader('Access-Control-Allow-Headers', 'X-Api-Key, Content-Type, If-None-Match');
+      res.setHeader('Access-Control-Max-Age', '600');
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
   app.setGlobalPrefix('v1');

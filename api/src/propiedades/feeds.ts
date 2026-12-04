@@ -134,7 +134,7 @@ export class FeedsController {
     private readonly db: PrismaService,
     config: ConfigService<Env, true>,
   ) {
-    this.base = config.get('API_URL_PUBLICA', { infer: true });
+    this.base = `${config.get('API_URL_PUBLICA', { infer: true })}/v1`;
   }
 
   private async clave(corredoraId: string, rotar = false) {

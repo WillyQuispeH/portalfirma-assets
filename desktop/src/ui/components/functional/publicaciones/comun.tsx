@@ -10,11 +10,11 @@ const ST: Record<string, [string, string]> = {
 // borde de una Card del kit para las tarjetas que conservan su grilla de styles.css (react-ui.css va después y gana)
 export const BORDE_CARD = 'tw:rounded-card tw:border-edge tw:border-b-[3px] tw:border-b-edge-b';
 
-export const VIA = { api: 'Cuenta de la corredora', feed: 'Publicación automática', acuerdo: 'Acuerdo comercial' };
+export const VIA = { api: 'Cuenta de la corredora', feed: 'Publicación automática', acuerdo: 'Acuerdo comercial', web: 'Tu sitio web' };
 
 // la marca de cada portal: su color y sus iniciales (Portales y Integraciones usan el mismo)
 const MARCA: Record<string, [string, string]> = {
-  pi: ['#e9b200', 'PI'], chilepropiedades: ['#1faa59', 'CP'], broku: ['#6a2fe0', 'B'], toctoc: ['#d97706', 'TT'], yapo: ['#e5484d', 'Y'],
+  pi: ['#e9b200', 'PI'], chilepropiedades: ['#1faa59', 'CP'], broku: ['#6a2fe0', 'B'], toctoc: ['#d97706', 'TT'], yapo: ['#e5484d', 'Y'], web: ['#0e7490', 'W'],
 };
 export function LogoPortal({ id, nombre }: { id: string; nombre: string }) {
   const [color, letras] = MARCA[id] || ['#64748b', nombre.slice(0, 2).toUpperCase()];

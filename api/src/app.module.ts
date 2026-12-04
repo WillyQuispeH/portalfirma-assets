@@ -119,6 +119,9 @@ import { PortalInmobiliarioController, PortalInmobiliarioService } from './conex
 import { CanalesEventosController, CanalesMetaController, ChannelsService } from './canales/channels';
 import { ProcesarCanalesService } from './canales/procesar';
 import { ChannelsHttp } from './canales/channels-http';
+import { SitioWebController, SitioWebService, SoporteSitioWebController } from './sitio-web/sitio-web';
+import { LlaveWebGuard, LogoWebController, PublicoWebController } from './sitio-web/publico';
+import { DocsWebController } from './sitio-web/docs';
 
 @Module({
   imports: [
@@ -149,6 +152,11 @@ import { ChannelsHttp } from './canales/channels-http';
     SaludController,
     PropiedadesController,
     FeedsController,
+    SitioWebController,
+    SoporteSitioWebController,
+    DocsWebController,
+    LogoWebController,
+    PublicoWebController,
     PersonasController,
     ActividadController,
     NegociosController,
@@ -273,6 +281,8 @@ import { ChannelsHttp } from './canales/channels-http';
     EnviadosService,
     EjecutivoService,
     LeadsWaService,
+    SitioWebService,
+    LlaveWebGuard,
     AvisoLeadService,
     AvisoFirmaService,
     AvisoAprobacionService,

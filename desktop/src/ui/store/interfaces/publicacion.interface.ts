@@ -77,7 +77,7 @@ export type TAccionAviso = 'publicar' | 'actualizar' | 'pausar' | 'reactivar' | 
 export interface IPortal {
   id: string; // 'pi', 'chilepropiedades', 'broku', 'toctoc', 'yapo'…
   nombre: string;
-  via: 'api' | 'feed' | 'acuerdo';
+  via: 'api' | 'feed' | 'acuerdo' | 'web';
   listo: boolean;
   estado: string;
   detalle: string;

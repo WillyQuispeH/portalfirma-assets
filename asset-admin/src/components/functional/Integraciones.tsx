@@ -13,6 +13,7 @@ import ErrorMessage from "@/components/ui/ErrorMessage";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import WhatsappMeta from "@/components/functional/WhatsappMeta";
+import SitioWeb from "@/components/functional/SitioWeb";
 
 const PORTAL: Record<string, string> = { pi: "Portal Inmobiliario", toctoc: "TOCTOC", chilepropiedades: "Chilepropiedades", broku: "Broku", yapo: "Yapo" };
 const Si = ({ ok, si = "Conectado", no = "Sin conectar" }: { ok: boolean; si?: string; no?: string }) => <Badge tono={ok ? "verde" : "gris"}>{ok ? si : no}</Badge>;
@@ -180,6 +181,8 @@ El escritorio muestra «Conectar Meta» en vez de los botones de wechatia y deja
             </div>
             <p className="text-xs text-gray-500">Contacto de los avisos: WhatsApp {d.contacto.whatsapp ?? "sin número"}{d.contacto.email ? ` · ${d.contacto.email}` : ""} · tipo de aviso {d.contacto.tipoAviso}{d.konver?.cupo != null ? ` · cupo ${d.konver.cupo} por portal` : ""}{d.konver?.pi?.tipos?.length ? ` · quedan ${d.konver.pi.tipos.map((t) => `${t.nombre} ${t.restantes ?? "?"}`).join(", ")}` : ""}</p>
           </div>
+
+          <SitioWeb corredoraId={corredoraId} nombre={nombre} />
 
           {informe ? <Informe inf={informe} base={base} titulo={informe === auto?.ultimo ? "Última publicación automática" : "Última revisión de lo publicado"} /> : null}
 

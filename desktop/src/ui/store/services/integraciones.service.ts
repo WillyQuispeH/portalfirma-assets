@@ -13,6 +13,9 @@ export interface IConvectaEstado { disponible: boolean; conectado: boolean; prop
 export interface IPfApiEstado { conectado: boolean; customerId: string | null; email: string | null; conectadoEn?: string | null; admin: boolean }
 /** el token de la cuenta de Chilepropiedades de la corredora (nunca vuelve a la pantalla) */
 export interface IChilepropiedadesEstado { conectado: boolean; estado: string | null; conectadoEn: string | null; ultimaSync: string | null; leads: number; error: string | null; admin: boolean }
+/** el sitio web de la corredora: llaves de la API pública (la llave completa solo viene al crearla), dominios y qué se publica */
+export interface ILlaveWeb { id: string; nombre: string; tipo: 'publica' | 'secreta'; prefijo: string; creada: string }
+export interface ISitioWebEstado { publicarTodo: boolean; dominios: string[]; llaves: ILlaveWeb[]; propiedades: number; api: string; documentacion: string; llave?: string }
 export interface IGoogleEstado { disponible: boolean; admin: boolean; usuario: IGoogleConexion; empresa: IGoogleConexion }
 
 export const integracionesService = {
@@ -30,6 +33,10 @@ export const integracionesService = {
   convecta: () => apiCruda<IConvectaEstado>('cvEstado'),
   convectaConectar: (clave: string) => apiCruda<IConvectaEstado>('cvConectar', clave),
   convectaDesconectar: () => apiCruda<IConvectaEstado>('cvDesconectar'),
+  sitioWeb: () => apiCruda<ISitioWebEstado>('swEstado'),
+  sitioWebAjustar: (o: { publicarTodo?: boolean; dominios?: string[] }) => apiCruda<ISitioWebEstado>('swAjustar', o),
+  sitioWebCrearLlave: (o: { nombre: string; tipo: 'publica' | 'secreta' }) => apiCruda<ISitioWebEstado>('swCrearLlave', o),
+  sitioWebBorrarLlave: (id: string) => apiCruda<ISitioWebEstado>('swBorrarLlave', id),
   chilepropiedades: () => apiCruda<IChilepropiedadesEstado>('cpEstado'),
   chilepropiedadesConectar: (token: string) => apiCruda<IChilepropiedadesEstado>('cpConectar', token),
   chilepropiedadesDesconectar: () => apiCruda<IChilepropiedadesEstado>('cpDesconectar'),

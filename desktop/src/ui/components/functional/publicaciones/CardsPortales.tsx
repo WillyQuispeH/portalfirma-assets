@@ -280,7 +280,7 @@ export function GrillaPortales({ cuenta }: { cuenta: ReturnType<typeof useCuenta
     <div className={GRILLA}>
       <TarjetaPortalInmobiliario cuenta={cuenta} />
       {portales.catalogo.filter((x) => x.id !== 'pi' && x.via === 'api').map((x) => <TarjetaPortalApi key={x.id} x={x} />)}
-      {portales.catalogo.filter((x) => x.id !== 'pi' && x.via !== 'api').map((x) => <TarjetaPortalFeed key={x.id} x={x} feed={portales.feeds[x.id] ?? 0} url={portales.urls?.[x.id]} />)}
+      {portales.catalogo.filter((x) => x.id !== 'pi' && x.via !== 'api' && x.via !== 'web').map((x) => <TarjetaPortalFeed key={x.id} x={x} feed={portales.feeds[x.id] ?? 0} url={portales.urls?.[x.id]} />)}
     </div>
   );
 }
