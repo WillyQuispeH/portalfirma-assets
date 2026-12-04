@@ -6,7 +6,7 @@ El desktop sigue la numeración de sus instaladores (tag `vX.Y.Z` en `portalfirm
 
 | Aplicación / Servicio | Versión | Última modificación |
 |---|---|---|
-| api | 1.2.0 | 2026-12-04 |
+| api | 1.2.1 | 2026-12-04 |
 | asset-admin | 1.2.0 | 2026-12-04 |
 | asset-channels | 1.1.0 | 2026-12-03 |
 | desktop | 0.18.33 | 2026-12-04 |

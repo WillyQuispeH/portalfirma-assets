@@ -5,6 +5,20 @@ Las versiones vigentes están en [VERSION.md](./VERSION.md).
 
 ---
 
+## [2026-12-04] Documentación de la API del sitio web renovada — Willy Quispe
+**Rama:** `migracion-react-y-api`
+**Servicios:** `api` 1.2.0 → 1.2.1
+
+### api — v1.2.1 (PATCH)
+**Fecha:** 2026-12-04
+**Descripción:** `/v1/publico/docs` con diseño de documentación moderna: barra lateral por secciones, cada endpoint con sus parámetros a la izquierda y la solicitud (cURL, JavaScript, PHP) y la respuesta a la derecha; modo oscuro; sin scripts.
+
+Archivos modificados:
+- `api/src/sitio-web/docs-pagina.ts` [NUEVO]: la página (HTML + CSS, pestañas con CSS).
+- `api/src/sitio-web/docs.ts` [ACTUALIZADO]: usa la página nueva; descripciones del objeto Propiedad y del cuerpo de contacto.
+
+---
+
 ## [2026-12-04] API del sitio web de las corredoras — Willy Quispe
 **Rama:** `migracion-react-y-api`
 **Servicios:** `api` 1.1.0 → 1.2.0 · `asset-admin` 1.1.0 → 1.2.0 · `desktop` 0.18.32 → 0.18.33

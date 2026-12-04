@@ -4,6 +4,7 @@ import { Controller, Get, Header } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Publico } from '../auth/usuario-actual';
 import type { Env } from '../config/env';
+import { paginaDocs as pagina } from './docs-pagina';
 
 const TIPOS = [
   'casa',
@@ -104,28 +105,36 @@ export function especificacion(base: string) {
               example: 'PF-7012',
               description: 'Identificador de la propiedad (úsalo en la URL de la ficha)',
             },
-            titulo: { type: 'string' },
-            tipo: { type: 'string', enum: TIPOS },
-            tipoNombre: { type: 'string', example: 'Departamento' },
-            operaciones: { type: 'array', items: ref('Operacion') },
+            titulo: { type: 'string', description: 'Título del aviso' },
+            tipo: { type: 'string', enum: TIPOS, description: 'Tipo de propiedad' },
+            tipoNombre: { type: 'string', example: 'Departamento', description: 'Tipo para mostrar' },
+            operaciones: {
+              type: 'array',
+              items: ref('Operacion'),
+              description: 'Venta y/o arriendo, cada una con su precio y moneda (precio null = a consultar)',
+            },
             gastosComunes: { type: ['number', 'null'], description: 'En pesos' },
-            direccion: { type: ['string', 'null'] },
-            unidad: { type: ['string', 'null'], example: 'Depto 504' },
-            comuna: { type: ['string', 'null'] },
-            region: { type: ['string', 'null'] },
-            ubicacion: { type: ['object', 'null'], properties: { lat: { type: 'number' }, lng: { type: 'number' } } },
-            dormitorios: { type: ['integer', 'null'] },
-            banos: { type: ['integer', 'null'] },
-            estacionamientos: { type: ['integer', 'null'] },
-            bodegas: { type: ['integer', 'null'] },
+            direccion: { type: ['string', 'null'], description: 'Dirección exacta' },
+            unidad: { type: ['string', 'null'], example: 'Depto 504', description: 'Departamento, oficina o lote' },
+            comuna: { type: ['string', 'null'], description: 'Comuna' },
+            region: { type: ['string', 'null'], description: 'Región' },
+            ubicacion: {
+              type: ['object', 'null'],
+              properties: { lat: { type: 'number' }, lng: { type: 'number' } },
+              description: 'Coordenadas { lat, lng } para el mapa',
+            },
+            dormitorios: { type: ['integer', 'null'], description: 'Dormitorios' },
+            banos: { type: ['integer', 'null'], description: 'Baños' },
+            estacionamientos: { type: ['integer', 'null'], description: 'Estacionamientos' },
+            bodegas: { type: ['integer', 'null'], description: 'Bodegas' },
             superficieUtil: { type: ['number', 'null'], description: 'm² útiles o construidos' },
             superficieTotal: { type: ['number', 'null'], description: 'm² totales o de terreno' },
-            amoblado: { type: 'boolean' },
-            destacada: { type: 'boolean' },
+            amoblado: { type: 'boolean', description: 'Se entrega amoblada' },
+            destacada: { type: 'boolean', description: 'La corredora la destacó en el sitio' },
             portada: { type: ['string', 'null'], format: 'uri', description: 'Primera foto' },
-            cantidadFotos: { type: 'integer' },
+            cantidadFotos: { type: 'integer', description: 'Cuántas fotos tiene la ficha' },
             corredorId: { type: ['string', 'null'], description: 'El corredor a cargo (ver /corredores)' },
-            actualizada: { type: 'string', format: 'date-time' },
+            actualizada: { type: 'string', format: 'date-time', description: 'Último cambio (ISO 8601)' },
           },
         },
         PropiedadDetalle: {
@@ -177,16 +186,24 @@ export function especificacion(base: string) {
           required: ['nombre'],
           description: 'Pide al menos un correo o un teléfono.',
           properties: {
-            nombre: { type: 'string', example: 'Ana Pérez' },
-            email: { type: 'string', format: 'email' },
-            telefono: { type: 'string', example: '+56 9 1234 5678' },
-            mensaje: { type: 'string', maxLength: 2000 },
+            nombre: { type: 'string', example: 'Ana Pérez', description: 'Nombre de quien escribe' },
+            email: { type: 'string', format: 'email', description: 'Correo (correo o teléfono, al menos uno)' },
+            telefono: {
+              type: 'string',
+              example: '+56 9 1234 5678',
+              description: 'Teléfono o WhatsApp (correo o teléfono, al menos uno)',
+            },
+            mensaje: { type: 'string', maxLength: 2000, description: 'Lo que escribió (hasta 2000 caracteres)' },
             propiedad: {
               type: 'string',
               description: 'Código de la propiedad (si escribe desde una ficha)',
               example: 'PF-7012',
             },
-            operacion: { type: 'string', enum: ['venta', 'arriendo'] },
+            operacion: {
+              type: 'string',
+              enum: ['venta', 'arriendo'],
+              description: 'Si la propiedad está en venta y arriendo, cuál le interesa',
+            },
             pagina: { type: 'string', description: 'URL de la página desde donde escribió' },
             website: {
               type: 'string',
@@ -305,117 +322,9 @@ export function especificacion(base: string) {
   };
 }
 
-const esc = (s: unknown) =>
-  (typeof s === 'string' ? s : s == null ? '' : JSON.stringify(s)).replace(
-    /[&<>"]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
-  );
-
 /** la página de la documentación (HTML sin scripts) */
 export function paginaDocs(base: string) {
-  const e = especificacion(base);
-  const api = `${base}/publico`;
-  const endpoints = Object.entries(e.paths)
-    .flatMap(([ruta, ops]) =>
-      Object.entries(
-        ops as Record<
-          string,
-          {
-            summary: string;
-            description?: string;
-            parameters?: { name: string; description: string; schema?: { enum?: unknown[]; default?: unknown } }[];
-          }
-        >,
-      ).map(
-        ([metodo, op]) => `
-<section id="${esc(metodo + ruta.replace(/[^a-z]/gi, '-'))}">
-  <h3><span class="m ${metodo}">${metodo.toUpperCase()}</span> <code>${esc(ruta)}</code></h3>
-  <p><b>${esc(op.summary)}</b>${op.description ? ' — ' + esc(op.description) : ''}</p>
-  ${op.parameters?.length ? `<table><thead><tr><th>Parámetro</th><th>Descripción</th></tr></thead><tbody>${op.parameters.map((x) => `<tr><td><code>${esc(x.name)}</code></td><td>${esc(x.description)}${x.schema?.enum ? ` <span class="g">(${x.schema.enum.map(esc).join(', ')})</span>` : ''}${x.schema?.default !== undefined ? ` <span class="g">(por omisión: ${esc(x.schema.default)})</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-</section>`,
-      ),
-    )
-    .join('');
-  return `<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>API del sitio web · Asset</title>
-<style>
-body{font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;max-width:920px;margin:0 auto;padding:32px 20px 80px}
-h1{font-size:28px;margin:0 0 4px}h2{margin-top:40px;border-bottom:1px solid #e3e6ee;padding-bottom:6px}h3{margin:28px 0 6px;font-size:17px}
-code,pre{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;overflow:auto}
-p code,td code,li code{background:#eef1f7;padding:1px 5px;border-radius:4px}table{border-collapse:collapse;width:100%;font-size:14px}
-td,th{border-bottom:1px solid #e3e6ee;padding:6px 8px;text-align:left;vertical-align:top}th{color:#5b6478;font-weight:600}
-.m{display:inline-block;min-width:46px;text-align:center;border-radius:4px;color:#fff;font-size:12px;padding:2px 6px;margin-right:6px}.get{background:#2563eb}.post{background:#16a34a}
-.g{color:#5b6478}.aviso{background:#fff7e6;border:1px solid #f3d9a4;padding:10px 14px;border-radius:8px}
-</style></head><body>
-<h1>API del sitio web</h1>
-<p class="g">Asset · versión ${esc(e.info.version)} · <a href="${esc(api)}/openapi.json">openapi.json</a></p>
-<p>${esc(e.info.description)}</p>
-
-<h2>Cómo empezar</h2>
-<ol>
-<li>En Asset, el administrador entra a <b>Configuración › Integraciones › Sitio web</b> (o se lo pide a soporte de Portalfirma).</li>
-<li>Agrega los dominios de la web (por ejemplo <code>micorredora.cl</code>, <code>*.micorredora.cl</code> o <code>localhost</code> para probar).</li>
-<li>Crea una llave: <b>pública</b> si la web llama a la API desde el navegador, <b>secreta</b> si la llama desde su servidor. La llave completa se muestra una sola vez.</li>
-<li>Elige qué propiedades salen: una por una (Publicar › Sitio web) o todas las disponibles.</li>
-</ol>
-<p>Dirección base: <code>${esc(api)}</code></p>
-
-<h2>Llave</h2>
-<p>Va en la cabecera <code>X-Api-Key</code>. La llave pública también puede ir en la dirección (<code>?key=pk_live_…</code>).</p>
-<table><thead><tr><th>Llave</th><th>Dónde se usa</th><th>Reglas</th></tr></thead><tbody>
-<tr><td><code>pk_live_…</code> pública</td><td>Navegador (JavaScript de la web)</td><td>Solo desde los dominios autorizados. El formulario de contacto exige venir del dominio.</td></tr>
-<tr><td><code>sk_live_…</code> secreta</td><td>Servidor de la web (PHP, Node, WordPress, Next.js…)</td><td>Si llega desde un navegador se rechaza. Nunca la pongas en el código que ve el visitante.</td></tr>
-</tbody></table>
-<p class="aviso">Si una llave se filtra, elimínala en Asset y crea otra: la anterior deja de funcionar en menos de un minuto.</p>
-
-<h2>Ejemplos</h2>
-<p>Desde el navegador (llave pública):</p>
-<pre>const API = '${esc(api)}';
-const LLAVE = 'pk_live_…';
-
-const r = await fetch(\`\${API}/propiedades?operacion=venta&amp;comuna=Providencia&amp;orden=precio_asc\`, {
-  headers: { 'X-Api-Key': LLAVE },
-});
-const { datos, total, paginas } = await r.json();</pre>
-<p>Desde el servidor (llave secreta):</p>
-<pre>curl -H "X-Api-Key: sk_live_…" "${esc(api)}/propiedades/PF-7012"</pre>
-<p>Formulario de contacto:</p>
-<pre>await fetch(\`\${API}/contacto\`, {
-  method: 'POST',
-  headers: { 'X-Api-Key': LLAVE, 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    nombre: 'Ana Pérez', telefono: '+56 9 1234 5678', email: 'ana@correo.cl',
-    mensaje: '¿Puedo visitarla el sábado?', propiedad: 'PF-7012',
-    pagina: location.href,
-    website: '', // campo oculto: los robots lo llenan
-  }),
-});</pre>
-
-<h2>Endpoints</h2>
-${endpoints}
-
-<h2>Respuestas</h2>
-<ul>
-<li>Todo es JSON en UTF-8. Los listados vienen en <code>datos</code>.</li>
-<li>Precios: <code>operaciones[].precio</code> y <code>moneda</code> (<code>UF</code>, <code>CLP</code> o <code>USD</code>); <code>null</code> = precio a consultar. Una propiedad puede estar en venta y arriendo a la vez.</li>
-<li>Los cambios hechos en Asset se ven en la API en un minuto como máximo.</li>
-<li>Las respuestas traen <code>ETag</code>: si reenvías <code>If-None-Match</code> y nada cambió, llega <code>304</code> sin cuerpo.</li>
-<li>Límite: 600 consultas por minuto por visitante (o por servidor) y 5 envíos de contacto por minuto.</li>
-</ul>
-<h3>Errores</h3>
-<table><thead><tr><th>HTTP</th><th>code</th><th>Qué pasó</th></tr></thead><tbody>
-<tr><td>401</td><td><code>SIN_LLAVE</code></td><td>Falta la cabecera <code>X-Api-Key</code>.</td></tr>
-<tr><td>401</td><td><code>LLAVE_INVALIDA</code></td><td>La llave no existe o fue eliminada.</td></tr>
-<tr><td>401</td><td><code>LLAVE_EN_URL</code></td><td>La llave secreta vino en la dirección.</td></tr>
-<tr><td>403</td><td><code>DOMINIO_NO_AUTORIZADO</code></td><td>El dominio de la web no está en la lista de la llave pública.</td></tr>
-<tr><td>403</td><td><code>SIN_DOMINIOS</code></td><td>La corredora no autorizó ningún dominio todavía.</td></tr>
-<tr><td>403</td><td><code>LLAVE_SECRETA_EN_NAVEGADOR</code></td><td>Se usó la llave secreta desde un navegador.</td></tr>
-<tr><td>404</td><td><code>NO_ENCONTRADA</code></td><td>La propiedad no existe o no está publicada en el sitio.</td></tr>
-<tr><td>400</td><td>—</td><td>Un parámetro no es válido (el mensaje dice cuál).</td></tr>
-<tr><td>429</td><td>—</td><td>Demasiadas consultas: espera un minuto.</td></tr>
-</tbody></table>
-</body></html>`;
+  return pagina(base, especificacion(base));
 }
 
 @Controller('publico')
