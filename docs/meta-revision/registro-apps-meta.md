@@ -73,3 +73,9 @@ Hecho en DEV; **repetir en PRODUCCIÓN** con `https://channels-asset.portalfirma
 ### 2026-12-01 · Proveedor de tecnología en la app de desarrollo
 - Panel › «Conviértete en proveedor de tecnología» › «Sí, soy proveedor de tecnología» (irreversible). Sin esto el registro insertado de WhatsApp muestra «PortalFirma no puede registrar clientes en este momento». La app de producción ya lo tenía desde el 2026-11-27.
 - Tras esto aparece el menú «Revisar» en la app de desarrollo.
+
+### 2026-12-03 · Producción pasa a `https://channels-asset.portalfirma.cl`
+- Configuración › Básica: URL de eliminación de datos → `<dirección>/v1/meta/borrar-datos`; se quitó el dominio de ngrok de «Dominios de la app» (queda `portalfirma.cl`).
+- Inicio de sesión con Facebook para empresas › Configuración: redirección `<dirección>/v1/meta/callback`, dominio del SDK `<dirección>/`, desautorizar `<dirección>/v1/meta/desautorizar`, borrado `<dirección>/v1/meta/borrar-datos` (se quitaron los de ngrok).
+- Webhooks (por la API `POST /{app-id}/subscriptions` con el token de app y el `META_WEBHOOK_TOKEN` de producción): page (4), instagram (3) y whatsapp_business_account (10) apuntan a `<dirección>/v1/meta/webhook`; Meta verificó los tres.
+- Desde ahora la app de producción ya no envía nada al ngrok de desarrollo: para probar en local se usa la app DEV.

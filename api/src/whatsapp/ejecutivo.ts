@@ -176,6 +176,10 @@ export class EjecutivoService {
     if (!wa) throw new BadRequestException('El WhatsApp de la empresa no está conectado.');
     const r = await wa.enviarAContacto(v.contactId, texto);
     await this.enviados.registrar(u.corredoraId, v.telefono, { messageId: r.messageId, texto, enHilo: false });
+    // queda en la conversación de ese asistente (la ve el admin en Usuario › WhatsApp y la usa el equipo del servidor)
+    await this.equipo
+      .anotarRespuestaAsset(u.sub, u.corredoraId, texto)
+      .catch((e: Error) => this.log.warn(`respuesta de Asset sin anotar: ${e.message}`));
     return { ok: true, messageId: r.messageId };
   }
 
@@ -251,6 +255,10 @@ export class EjecutivoService {
     } catch (e) {
       this.log.warn(`equipo en el servidor: ${(e as Error).message}`);
     }
+    // que quede a la vista en el admin (Usuario › WhatsApp) aunque nadie le haya respondido
+    await this.equipo
+      .anotarSinResponder(v.usuarioId, nuevos)
+      .catch((e: Error) => this.log.warn(`sin responder: ${e.message}`));
     await this.db.waEntrante.createMany({
       data: nuevos.map((m) => ({
         corredoraId: v.corredoraId,

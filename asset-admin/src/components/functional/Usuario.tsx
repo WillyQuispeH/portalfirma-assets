@@ -98,7 +98,18 @@ function Detalle() {
         <div className="flex flex-col gap-4">
           <p className="text-sm text-gray-500">Lo que habló con cada asistente por WhatsApp{hilos?.telefono ? ` (${hilos.telefono})` : ""}. Se guardan los últimos mensajes de cada uno.</p>
           {onLoading && !hilos ? <Spinner /> : null}
-          {hilos && !hilos.hilos.length ? <p className="text-sm text-gray-500">No hay conversaciones por WhatsApp guardadas.</p> : null}
+          {hilos && !hilos.hilos.length && !hilos.sinResponder?.length ? <p className="text-sm text-gray-500">No hay conversaciones por WhatsApp guardadas.</p> : null}
+          {hilos?.sinResponder?.length ? (
+            <div className="rounded-lg border border-amber-300 p-4 dark:border-amber-500/40">
+              <h2 className="mb-1 text-base font-semibold">Sin respuesta</h2>
+              <p className="mb-3 text-xs text-gray-500">Mensajes que el equipo no alcanzó a responder.</p>
+              <div className="flex flex-col gap-2">
+                {hilos.sinResponder.map((m, n) => (
+                  <div key={n} className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-emerald-600 px-3.5 py-2 text-sm text-white">{m.texto}<div className="mt-1 text-right text-[11px] text-emerald-100">{fechaHora(m.t)}</div></div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {hilos?.hilos.map((h) => (
             <div key={h.asistente} className="rounded-lg border border-gray-200 p-4 dark:border-white/10">
               <h2 className="mb-3 text-base font-semibold capitalize">{h.asistente}</h2>

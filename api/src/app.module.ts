@@ -122,6 +122,8 @@ import { ChannelsHttp } from './canales/channels-http';
 import { SitioWebController, SitioWebService, SoporteSitioWebController } from './sitio-web/sitio-web';
 import { LlaveWebGuard, LogoWebController, PublicoWebController } from './sitio-web/publico';
 import { DocsWebController } from './sitio-web/docs';
+import { AdobePdfService } from './documentos/adobe-pdf';
+import { NotaryController, RevisionNotarialController, RevisionNotarialService } from './documentos/revision-notarial';
 
 @Module({
   imports: [
@@ -134,6 +136,8 @@ import { DocsWebController } from './sitio-web/docs';
     ArchivosModule,
   ],
   controllers: [
+    RevisionNotarialController,
+    NotaryController,
     SoporteMetaController,
     DominioIaController,
     PlantillasDocController,
@@ -223,6 +227,8 @@ import { DocsWebController } from './sitio-web/docs';
   // el límite de intentos va antes que la sesión: un login fallido también cuenta
   providers: [
     { provide: APP_GUARD, useClass: LimiteGuard },
+    AdobePdfService,
+    RevisionNotarialService,
     PropiedadesService,
     ConvectaService,
     KonverService,

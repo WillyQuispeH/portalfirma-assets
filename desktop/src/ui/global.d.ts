@@ -68,6 +68,7 @@ declare global {
     // Enviar a firmar, Google Drive y Firmas presenciales (los instala el bundle: components/functional/*/controlador)
     __envio: { analizar: (archivo: object, prellenar?: object[] | null) => Promise<void>; listo: (r: object) => void; hayAnalisis: () => boolean };
     __escrituras: { abrir: (tramite?: any) => Promise<void>; soltar: (rutas: string[]) => Promise<void>; estado: () => object; escrituraPdf: (blocks: any[]) => Promise<object>; caratulaPdf: (d: any, adj?: any[]) => Promise<Uint8Array> }; // eslint-disable-line @typescript-eslint/no-explicit-any -- motor notarial
+    __negCtx?: { id: string; etapa: string } | null; // src/renderer/negocios.js: la operación que se envía queda ligada al negocio
     __expCtx?: { id: string; file: string } | null; // src/renderer/expedientes.js: el envío a firmar queda en el historial del expediente
     Escrituras: { open: (tramite?: string) => Promise<void> }; // src/renderer/escrituras.js
     saldoSesion?: () => number | null | undefined; // src/renderer/app.js

@@ -83,6 +83,8 @@ export interface IHiloWhatsApp {
 }
 export interface IHilosResponse {
   telefono: string | null;
+  /** lo que escribió y nadie le respondió (el servidor no pudo y su Asset no contestó) */
+  sinResponder: { t: string; texto: string }[];
   hilos: IHiloWhatsApp[];
 }
 

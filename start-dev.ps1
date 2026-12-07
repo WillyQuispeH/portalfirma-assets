@@ -5,6 +5,7 @@
     .\start-dev.ps1              # tunel BD + api + desktop + asset-admin
     .\start-dev.ps1 -SinAdmin    # no abre asset-admin (la web de soporte, http://localhost:3020)
     .\start-dev.ps1 -SinChannels # no abre asset-channels (integraciones con Meta, http://localhost:3010)
+    .\start-dev.ps1 -SinNotary   # no abre asset-notary (la pagina de la notaria, http://localhost:3030)
     .\start-dev.ps1 -SinTunel    # no abre el tunel SSH a la base (si ya lo tienes abierto en otra parte)
     .\start-dev.ps1 -SinPublica  # no abre ngrok (la API queda solo en http://localhost:3000)
     .\start-dev.ps1 -Detener     # cierra la api, la app de escritorio, asset-admin y el tunel
@@ -12,7 +13,7 @@
 
   Orden de arranque (cada panel espera al anterior, asi no hay errores por llegar antes):
     tunel BD (localhost:15432 -> PostgreSQL del servidor)  ->  ngrok (direccion publica de la api, la pone en api\.env)
-    ->  api (http://localhost:3000/v1)  ->  desktop (Electron)  y  asset-admin (http://localhost:3020)
+    ->  api (http://localhost:3000/v1)  ->  desktop (Electron), asset-admin (http://localhost:3020) y asset-notary (http://localhost:3030)
   asset-channels (http://localhost:3010) comparte el ngrok de la api: su panel «publica meta» le agrega un tunel y deja la
   direccion en asset-channels\.env (URL_PUBLICA); Meta la necesita para el retorno del login y el webhook. Dominio fijo: NGROK_DOMINIO.
 
@@ -28,6 +29,7 @@ param(
   [switch]$SinPublica,
   [switch]$SinAdmin,
   [switch]$SinChannels,
+  [switch]$SinNotary,
   [switch]$Detener,
   [switch]$Simular
 )
@@ -41,6 +43,9 @@ $CarpetaAdmin = Join-Path $Raiz 'asset-admin'
 # asset-channels (integraciones con Meta: WhatsApp, Facebook, Instagram) tambien vive aqui; usa el mismo tunel BD
 $PuertoChannels = 3010
 $CarpetaChannels = Join-Path $Raiz 'asset-channels'
+# asset-notary (la pagina que abre la notaria con el link de una revision notarial): reenvia /api-asset/notary a la api de aqui
+$PuertoNotary = 3030
+$CarpetaNotary = Join-Path $Raiz 'asset-notary'
 
 function Escuchando([int]$puerto) {
   Get-NetTCPConnection -State Listen -LocalPort $puerto -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -62,7 +67,7 @@ function Panel([string]$titulo, [string]$carpeta, [string]$comando) {
 
 # ---------------------------------------------------------------- detener
 if ($Detener) {
-  foreach ($p in @($PuertoApi, $PuertoTunel, $PuertoAdmin, $PuertoChannels)) {
+  foreach ($p in @($PuertoApi, $PuertoTunel, $PuertoAdmin, $PuertoChannels, $PuertoNotary)) {
     $c = Escuchando $p
     if ($c) {
       if ($Simular) { Write-Host "  (cerraria el proceso del puerto $p)" -ForegroundColor DarkGray }
@@ -74,8 +79,9 @@ if ($Detener) {
     else { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }
   }
   # asset-admin: su next dev (y el servidor que levanta) aunque no tengan ya el puerto
-  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$CarpetaAdmin*" -and $_.CommandLine -match 'next' } | ForEach-Object {
-    if ($Simular) { Write-Host "  (cerraria $($_.Name) $($_.ProcessId) de asset-admin)" -ForegroundColor DarkGray }
+  # lo mismo con asset-notary
+  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine -like "*$CarpetaAdmin*" -or $_.CommandLine -like "*$CarpetaNotary*") -and $_.CommandLine -match 'next' } | ForEach-Object {
+    if ($Simular) { Write-Host "  (cerraria $($_.Name) $($_.ProcessId) de asset-admin o asset-notary)" -ForegroundColor DarkGray }
     else { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }
   }
   # si ngrok dejo la direccion publica en api.env, vuelve a la local
@@ -121,6 +127,21 @@ if ($conAdmin -and -not (Test-Path (Join-Path $CarpetaAdmin 'node_modules'))) {
   }
 }
 
+# asset-notary es opcional: si no esta la carpeta o sus dependencias, se avisa y se sigue sin el (no usa .env: va contra localhost:3000)
+$conNotary = -not $SinNotary
+if ($conNotary -and -not (Test-Path (Join-Path $CarpetaNotary 'package.json'))) {
+  Write-Host "  notary     no encontre ${CarpetaNotary}: sigo sin asset-notary" -ForegroundColor Yellow
+  $conNotary = $false
+}
+if ($conNotary -and -not (Test-Path (Join-Path $CarpetaNotary 'node_modules'))) {
+  if ($Simular) { Write-Host '  (instalaria dependencias en asset-notary)' -ForegroundColor DarkGray }
+  else {
+    Write-Host 'Instalando dependencias en asset-notary ...' -ForegroundColor Cyan
+    Push-Location $CarpetaNotary; yarn install; $ok = $?; Pop-Location
+    if (-not $ok) { Write-Host 'yarn install fallo en asset-notary: sigo sin el' -ForegroundColor Yellow; $conNotary = $false }
+  }
+}
+
 # asset-channels es opcional: necesita su carpeta, su .env y sus dependencias
 $conChannels = -not $SinChannels
 if ($conChannels -and -not (Test-Path (Join-Path $CarpetaChannels 'package.json'))) { $conChannels = $false }
@@ -141,9 +162,10 @@ if ($conChannels -and -not (Test-Path (Join-Path $CarpetaChannels 'node_modules'
 $ocupado = Escuchando $PuertoApi
 $adminOcupado = $conAdmin -and (Escuchando $PuertoAdmin)
 $channelsOcupado = $conChannels -and (Escuchando $PuertoChannels)
+$notaryOcupado = $conNotary -and (Escuchando $PuertoNotary)
 $desktopAbierto = @(ProcesosDev | Where-Object { $_.CommandLine -match 'tools[\/]dev\.js|nodemon' }).Count -gt 0
-if ($ocupado -or $desktopAbierto -or $adminOcupado -or $channelsOcupado) {
-  $que = @(); if ($ocupado) { $que += "api ($PuertoApi)" }; if ($desktopAbierto) { $que += 'desktop (yarn dev)' }; if ($adminOcupado) { $que += "asset-admin ($PuertoAdmin)" }; if ($channelsOcupado) { $que += "asset-channels ($PuertoChannels)" }
+if ($ocupado -or $desktopAbierto -or $adminOcupado -or $channelsOcupado -or $notaryOcupado) {
+  $que = @(); if ($ocupado) { $que += "api ($PuertoApi)" }; if ($desktopAbierto) { $que += 'desktop (yarn dev)' }; if ($adminOcupado) { $que += "asset-admin ($PuertoAdmin)" }; if ($channelsOcupado) { $que += "asset-channels ($PuertoChannels)" }; if ($notaryOcupado) { $que += "asset-notary ($PuertoNotary)" }
   Write-Host "Ya esta corriendo: $($que -join ', ')" -ForegroundColor Yellow
   Write-Host 'Cierralo antes, o corre .\start-dev.ps1 -Detener' -ForegroundColor Yellow
   if (-not $Simular) { exit 1 }
@@ -156,7 +178,8 @@ if ($ocupado -or $desktopAbierto -or $adminOcupado -or $channelsOcupado) {
 #   |             +-------------+--------------+
 #   |             | admin       | publica      |  (ngrok, si esta instalado)
 #   +-------------+             +--------------+
-#   | tunel BD    |             | publica meta |  (el mismo ngrok, para asset-channels)
+#   | tunel BD    +-------------+ publica meta |  (el mismo ngrok, para asset-channels)
+#   |             | notary      |              |
 #   +-------------+-------------+--------------+
 Write-Host 'Levantando servicios en una pestana de Windows Terminal:' -ForegroundColor Cyan
 $conTunel = -not $SinTunel -and -not (Escuchando $PuertoTunel)
@@ -189,6 +212,8 @@ if ($conTunel) { $col1 += @{ t = 'tunel BD'; c = (Join-Path $Raiz 'api'); k = 'y
 $col2 = @(@{ t = 'desktop'; c = (Join-Path $Raiz 'desktop'); k = 'yarn dev:api' })
 # asset-admin siempre contra la api de aqui (localhost:3000): next dev -p 3020 (ver package.json de asset-admin)
 if ($conAdmin) { $col2 += @{ t = 'admin'; c = $CarpetaAdmin; k = 'yarn dev' } }
+# asset-notary tambien contra la api de aqui: next dev -p 3030 (los links de revision notarial en desarrollo son localhost:3030/<token>)
+if ($conNotary) { $col2 += @{ t = 'notary'; c = $CarpetaNotary; k = 'yarn dev' } }
 # asset-channels espera el tunel BD (y la direccion publica de ngrok, si la hay) por su cuenta (scripts/dev.js)
 $col3 = @()
 if ($conChannels) { $col3 += @{ t = 'channels'; c = $CarpetaChannels; k = $cmdChannels } }
@@ -224,6 +249,7 @@ Write-Host "  api        http://localhost:$PuertoApi/v1/salud"
 if ($conPublica) { Write-Host '  publica    la direccion publica queda en api\.env (API_URL_PUBLICA) y se ve en el panel «publica»' }
 Write-Host '  desktop    la ventana de Electron se abre sola cuando la api responde'
 if ($conAdmin) { Write-Host "  admin      http://localhost:$PuertoAdmin  (soporte de Portalfirma)" }
+if ($conNotary) { Write-Host "  notary     http://localhost:$PuertoNotary  (pagina de la notaria: abre el link de una revision notarial)" }
 if ($conChannels) { Write-Host "  channels   http://localhost:$PuertoChannels/v1/salud  (integraciones con Meta)" }
 if ($conPublicaChannels) { Write-Host '  publica meta  la direccion publica de channels queda en asset-channels\.env (URL_PUBLICA); las URLs para Meta salen en el panel «publica meta»' }
 Write-Host 'Para cerrar todo: .\start-dev.ps1 -Detener'

@@ -17,6 +17,7 @@ async function bootstrap() {
   // el comprobante de un pago (base64) en las acciones de un negocio
   app.use(/^\/v1\/negocios\/[\w-]+\/acciones\/(pago|postarriendo)\/?$/, json({ limit: '30mb' }));
   app.use('/v1/documentos', json({ limit: '30mb' })); // el comprobante de pago (PDF o foto) llega en base64
+  app.use(['/v1/revisiones-notariales', '/v1/notary'], json({ limit: '30mb' })); // revisión notarial: Word o PDF en base64
   // una conversación del Agente completa (hasta 3 MB) y el lote que se sube al iniciar sesión
   app.use('/v1/agente/conversaciones', json({ limit: '8mb' }));
   // las reglas de la plataforma (hasta 2 MB) y los casos corregidos (lotes de hasta 50)

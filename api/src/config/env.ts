@@ -83,6 +83,16 @@ const esquema = z.object({
   OPENAI_CLAVE: z.string().optional(),
   /** transcripción de audios (WhatsApp, dictado, actas) con AssemblyAI; si falta o falla, se usa OPENAI_CLAVE */
   ASSEMBLYAI_CLAVE: z.string().optional(),
+  /** Adobe PDF Services (credencial OAuth server-to-server): convierte Word ↔ PDF en la revisión notarial; sin las dos, no hay revisión notarial */
+  ADOBE_CLIENT_ID: z.string().optional(),
+  ADOBE_CLIENT_SECRET: z.string().optional(),
+  /** solo fuera de producción: dirección de un Adobe falso para las pruebas */
+  ADOBE_URL: z.url().default('https://pdf-services.adobe.io'),
+  /** dirección pública de asset-notary (sin / al final): los links de revisión notarial son <esta>/<token> */
+  NOTARY_URL_PUBLICA: z
+    .url()
+    .default('https://notary-asset.portalfirma.cl')
+    .transform((u) => u.replace(/\/+$/, '')),
   /** app de Asset en Mercado Libre (Portal Inmobiliario); sin las dos, la integración no aparece */
   ML_CLIENT_ID: z.string().optional(),
   ML_CLIENT_SECRET: z.string().optional(),

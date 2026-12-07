@@ -41,6 +41,26 @@ const ES_AUDIO = /\.(ogg|oga|opus|mp3|m4a|amr|aac|wav|webm)(\?|$)|audio/i;
 
 /** turnos que se guardan por personaje */
 const MAX_TURNOS = 16;
+/** mensajes del corredor que quedaron sin respuesta del servidor (a la espera de su Asset) */
+const MAX_SIN_RESPONDER = 30;
+interface SinResponder {
+  t: string;
+  texto: string;
+}
+interface DatosEquipo {
+  persona?: string;
+  hilos?: Record<string, TurnoIa[]>;
+  nombre?: string;
+  sinResponder?: SinResponder[];
+}
+/** turnos seguidos del mismo lado se juntan en uno (la IA espera usuario y asistente alternados) */
+const juntar = (l: TurnoIa[]) =>
+  l.reduce<TurnoIa[]>((a, x) => {
+    const u = a[a.length - 1];
+    if (u && u.role === x.role) u.content = `${u.content}\n\n${x.content}`;
+    else a.push({ ...x });
+    return a;
+  }, []);
 /** «reiniciar», «/reset», «empezar de nuevo», «nueva conversación»…: borra lo conversado y parte de cero (solo si es todo el mensaje) */
 const REINICIAR =
   /^(\/(reiniciar|reinicia|reset|resetear|nuevo|nueva)|(reiniciar|reinicia|reset|resetear)( (el |la )?(chat|conversacion))?|(empezar|empecemos|partir|partamos|comenzar) de nuevo|(borrar|limpiar) (el |la )?(chat|conversacion)|nueva conversacion)$/;
@@ -246,7 +266,7 @@ export class EquipoService {
       ? `[El corredor adjuntó ${archivos.length === 1 ? 'un archivo' : archivos.length + ' archivos'}: ${archivos.map((a) => `${a.nombre} (${a.mime})`).join(', ')}. Las herramientas lo reciben solas.]`
       : '';
     const texto = [escrito, ...dichos, aviso].filter(Boolean).join('\n');
-    const datos = (v.datos ?? {}) as { persona?: string; hilos?: Record<string, TurnoIa[]>; nombre?: string };
+    const datos = (v.datos ?? {}) as DatosEquipo;
     const persona = this.personaDe(texto, datos.persona, v.corredoraId);
     const p = {
       ...PERSONAS[persona],
@@ -305,7 +325,7 @@ ${cuerpo}`.slice(0, 3500),
     ) {
       await this.db.waVinculo.update({
         where: { usuarioId: v.usuarioId },
-        data: { datos: { ...datos, persona: undefined, hilos: {} } },
+        data: { datos: { ...datos, persona: undefined, hilos: {}, sinResponder: [] } },
       });
       await enviar('Listo, empezamos de cero: ya no recuerdo lo que veníamos hablando. ¿En qué te ayudo?');
       return true;
@@ -325,9 +345,13 @@ ${cuerpo}`.slice(0, 3500),
     const nota = avisosAudio.length
       ? `\n\n[Aviso de la transcripción del audio: ${avisosAudio.join(' ')} No guardes ese dato sin que lo confirme.]`
       : '';
-    const hilo = [...(datos.hilos?.[persona] ?? []), { role: 'user' as const, content: texto + nota }].slice(
-      -MAX_TURNOS,
-    );
+    // lo que escribió antes y quedó sin respuesta (el servidor no pudo y su Asset no contestó) va junto con lo de ahora
+    const previos = datos.sinResponder ?? [];
+    const hilo = juntar([
+      ...(datos.hilos?.[persona] ?? []),
+      ...previos.map((x) => ({ role: 'user' as const, content: x.texto })),
+      { role: 'user' as const, content: texto + nota },
+    ]).slice(-MAX_TURNOS);
     while (hilo.length && hilo[0].role !== 'user') hilo.shift();
     const sistema = [
       `Eres ${p.nombre}, del área de ${p.area} del equipo de PortalFirma Asset (CRM inmobiliario chileno). Trabajas para ${u.nombre}, corredor${c.admin ? ' y administrador' : ''} de la corredora, y le respondes por WhatsApp. Tu foco: ${p.foco}, pero ayudas con lo que te pida usando las herramientas.`,
@@ -364,15 +388,82 @@ ${cuerpo}`.slice(0, 3500),
     }
     if (!respuesta.trim()) respuesta = 'No pude resolverlo ahora. Lo veo apenas abras Asset.';
     await enviar(respuesta);
+    // se relee: mientras la IA pensaba, su Asset pudo anotar algo en el vínculo
+    const fresco = ((await this.db.waVinculo.findUnique({ where: { usuarioId: v.usuarioId } }))?.datos ??
+      datos) as DatosEquipo;
     const hilos = {
-      ...(datos.hilos ?? {}),
+      ...(fresco.hilos ?? {}),
       [persona]: [...hilo, { role: 'assistant' as const, content: respuesta }].slice(-MAX_TURNOS),
     };
+    const usados = new Set(previos.map((x) => x.t));
     await this.db.waVinculo.update({
       where: { usuarioId: v.usuarioId },
-      data: { datos: { ...datos, persona, hilos } as unknown as Prisma.InputJsonValue },
+      data: {
+        datos: {
+          ...fresco,
+          persona,
+          hilos,
+          sinResponder: (fresco.sinResponder ?? []).filter((x) => !usados.has(x.t)),
+        } as unknown as Prisma.InputJsonValue,
+      },
     });
     return true;
+  }
+
+  /** lo que escribió el corredor cuando el servidor no pudo responder: queda a la vista (soporte) hasta que alguien conteste */
+  async anotarSinResponder(usuarioId: string, nuevos: MensajeWa[]) {
+    const l = nuevos
+      .map((m) => ({
+        t: m.fecha || new Date().toISOString(),
+        texto: (m.texto.trim() || (m.adjuntos.length ? '(archivo o audio)' : '')).slice(0, 4000),
+      }))
+      .filter((x) => x.texto);
+    if (!l.length) return;
+    const v = await this.db.waVinculo.findUnique({ where: { usuarioId } });
+    if (!v) return;
+    const d = (v.datos ?? {}) as DatosEquipo;
+    await this.db.waVinculo.update({
+      where: { usuarioId },
+      data: {
+        datos: {
+          ...d,
+          sinResponder: [...(d.sinResponder ?? []), ...l].slice(-MAX_SIN_RESPONDER),
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  /** lo que le respondió su Asset (escritorio): va a la conversación del personaje que firma, con lo que estaba sin responder */
+  async anotarRespuestaAsset(usuarioId: string, corredoraId: string, texto: string) {
+    const v = await this.db.waVinculo.findUnique({ where: { usuarioId } });
+    if (!v) return;
+    const d = (v.datos ?? {}) as DatosEquipo;
+    // «*Juanita* · Documentos» en la primera línea: quién habla (también con el nombre que le puso la corredora)
+    const m = /^\*([^*\n]{1,40})\*\s*·[^\n]*\n?/.exec(texto);
+    const quien = m ? normalizar(m[1]) : '';
+    const propios = nombresAsistentes.get(corredoraId) ?? {};
+    const persona =
+      (Object.keys(PERSONAS) as TPersona[]).find(
+        (id) => !!quien && (normalizar(PERSONAS[id].nombre) === quien || normalizar(propios[id]) === quien),
+      ) ?? (d.persona && d.persona in PERSONAS ? (d.persona as TPersona) : 'pedro');
+    const cuerpo = (m ? texto.slice(m[0].length) : texto).trim();
+    if (!cuerpo) return;
+    const hilo = juntar([
+      ...(d.hilos?.[persona] ?? []),
+      ...(d.sinResponder ?? []).map((x) => ({ role: 'user' as const, content: x.texto })),
+      { role: 'assistant' as const, content: cuerpo },
+    ]).slice(-MAX_TURNOS);
+    await this.db.waVinculo.update({
+      where: { usuarioId },
+      data: {
+        datos: {
+          ...d,
+          persona,
+          hilos: { ...(d.hilos ?? {}), [persona]: hilo },
+          sinResponder: [],
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
   }
 
   /** deja mensajes en la cola de su Asset (los toma al abrirse) */

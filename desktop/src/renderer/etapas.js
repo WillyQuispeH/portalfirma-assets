@@ -128,7 +128,7 @@ async function cartaOferta(negocioId, despues) {
   const n0 = await api('negObtener', negocioId).catch(() => null);
   if (!n0) return toast('No encontré el negocio.');
   if (!n0.cliente) return toast('Primero vincula al ' + (n0.tipo === 'venta' ? 'comprador' : 'arrendatario') + ' del negocio (paso «Interesado registrado»).', 5000);
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('cartaVistaPrevia', { negocioId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo (o se trae, si ya existe) y la vista previa lo muestra al llegar
     if (n0.tipo === 'venta') { try { await cargar(); } catch {} }   // venta: la ficha al día (la inscripción de dominio puede haberse completado o leído desde la copia)
     const per = (IM.data.personas || []).find((x) => x.id === n0.cliente.id) || n0.cliente; const p = (IM.data.propiedades || []).find((x) => x.id === n0.prop?.id) || n0.prop || {};
@@ -156,11 +156,11 @@ async function cartaOferta(negocioId, despues) {
       // si falla, la ventana muestra el error y sigue abierta
       alConfirmar: async (op) => { const r = await api('cartaEnviar', { negocioId, conPropietario: op?.conPropietario === true, pdf: op?.pdf }); closeModal(); toast(`Carta oferta nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-125', ancho: true });
-  }, 'Para enviar la carta oferta, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- mandato de arriendo: Asset arma el PDF (plantilla HTML en el servidor); se ve, se puede DESCARGAR sin firmar o enviar a firmar al propietario ----------
 async function mandatoArriendo(propId, despues) {
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('mandatoVistaPrevia', { propiedadId: propId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo (o se trae, si ya existe) y la vista previa lo muestra al llegar
     try { await cargar(); } catch {}   // la cartera al día: el propietario y la ficha pueden haber cambiado
     const p = propDe(propId) || {}; const f = p.ficha || {};
@@ -186,11 +186,11 @@ async function mandatoArriendo(propId, despues) {
       },
       alEnviar: async (pdf) => { const r = await api('mandatoEnviar', { propiedadId: propId, pdf }); closeModal(); toast('Mandato de arriendo nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
     }, { clave: 'modal-129', ancho: true });
-  }, 'Para armar el mandato, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- mandato de venta: igual que el de arriendo (api/src/negocios/mandato-venta.ts); precio de venta y comisión desde la ficha ----------
 async function mandatoVenta(propId, despues) {
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('mandatoVentaVistaPrevia', { propiedadId: propId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});
     try { await cargar(); } catch {}
     const p = propDe(propId) || {}; const f = p.ficha || {};
@@ -217,7 +217,7 @@ async function mandatoVenta(propId, despues) {
       },
       alEnviar: async (pdf) => { const r = await api('mandatoVentaEnviar', { propiedadId: propId, pdf }); closeModal(); toast('Mandato de venta nº ' + r.numero + ' enviado a firmar: operación ' + r.operacion + '.', 5000); despues?.(r); },
     }, { clave: 'modal-131', ancho: true });
-  }, 'Para armar el mandato, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- promesa de compraventa: Asset arma el PDF (plantilla HTML en el servidor); se ve, se puede DESCARGAR sin firmar o enviar a firmar al comprador y al vendedor ----------
 // Lo editado se guarda en su origen (cada persona en su ficha; la propiedad: rol e inscripción de dominio; el negocio: precio y condiciones de la
@@ -227,7 +227,7 @@ async function promesaCompraventa(negocioId, despues) {
   if (!n0) return toast('No encontré el negocio.');
   if (n0.tipo !== 'venta') return toast('La promesa de compraventa es solo para negocios de venta.', 5000);
   if (!n0.cliente) return toast('Primero vincula al comprador del negocio (paso «Interesado registrado»).', 5000);
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('promesaVistaPrevia', { negocioId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo y la vista previa lo muestra al llegar
     try { await cargar(); } catch {}   // la cartera al día: las personas y la propiedad pueden haber cambiado
     const t = (x) => (x == null ? '' : String(x)); const fmt = (x) => (x ? Number(x).toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '');
@@ -259,7 +259,7 @@ async function promesaCompraventa(negocioId, despues) {
       // si falla, la ventana muestra el error y sigue abierta
       alEnviar: async (pdf) => { const r = await api('promesaEnviar', { negocioId, pdf }); closeModal(); toast(`Promesa de compraventa nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-147', ancho: true });
-  }, 'Para enviar la promesa de compraventa, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // qué mandato abre el paso «Mandato firmado» (captación): solo arriendo → arriendo; solo venta → venta. Si se ofrece en venta Y arriendo:
 // manda el tipo de los negocios abiertos de la propiedad (si son de un solo tipo); si no, el que todavía no se ha enviado; si faltan
@@ -302,7 +302,7 @@ async function contratoArriendo(negocioId, despues, modo = 'borrador') {
     if (!ultima) return toast('Primero arma el contrato y apruébalo en el paso «Revisión del contrato».', 6000);
     { const fsV = ultima.firmantes || []; const faltan = fsV.filter((q) => !k.aprobado?.[q.personaId]); if (!fsV.length || faltan.length) return toast(`Falta la aprobación de ${faltan.map((q) => q.nombre).join(', ') || 'los firmantes'} sobre la versión ${ultima.n}: se registra en el paso «Revisión del contrato».`, 6000); }
     if (!ultima.archivo) return toast(`La versión ${ultima.n} no tiene su PDF: guárdala con su archivo en el paso «Revisión del contrato».`, 6000);
-    window.members(async () => {
+    (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
       let pdfAprobado = ''; const pdfPromesa = api('contratoVersion', { negocioId, clave: ultima.archivo.clave }).then((r) => { pdfAprobado = r.pdf || ''; return { pdf: pdfAprobado }; }); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo (o se trae, si ya existe) y la vista previa lo muestra al llegar
       const firma0 = await api('plFirmaDe', 'contrato-arriendo').catch(() => null);   // cómo se firma lo define la plantilla del contrato (Configuración › Plantillas): aquí solo se muestra
       window.Ventanas.abrir('negocios.contratoArriendo', {
@@ -310,10 +310,10 @@ async function contratoArriendo(negocioId, despues, modo = 'borrador') {
         alGuardar: async (_d, _f, nuevos) => { await guardarFirmantes(nuevos); return { pdf: pdfAprobado }; },
         alConfirmar: async () => { const r = await api('contratoEnviar', { negocioId }); closeModal(); toast(`Contrato de arriendo (versión ${r.version}) enviado a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
       }, { clave: 'modal-127', ancho: true });
-    }, 'Para enviar el contrato, inicia sesión con tu cuenta de Portalfirma.');
+    })();
     return;
   }
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('contratoVistaPrevia', { negocioId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo (o se trae, si ya existe) y la vista previa lo muestra al llegar
     window.Ventanas.abrir('negocios.contratoArriendo', {
       modo: 'borrador', pdfPromesa, firma: null, datos, propiedad, firmantes,
@@ -333,7 +333,7 @@ async function contratoArriendo(negocioId, despues, modo = 'borrador') {
       },
       alGuardarVersion: async () => { const r = await api('contratoVersionGuardar', { negocioId, de: 'corredora', nota: ultima ? 'Condiciones actualizadas' : 'Borrador del contrato' }); closeModal(); toast(`Versión ${r.version} del contrato guardada. Ahora envíala al propietario y al arrendatario para su aprobación.`, 5000); despues?.(r); },
     }, { clave: 'modal-127', ancho: true });
-  }, 'Para armar el contrato, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- acta de entrega e inventario: se llena en Asset y el servidor arma el PDF; al firmarse la propiedad queda «Arrendada» ----------
 // los datos (y el inventario inicial con los espacios del modelo de la corredora) los arma la ventana: ActaEntrega.tsx › normalizarEntrega
@@ -341,7 +341,7 @@ async function actaEntrega(negocioId, despues) {
   const n0 = await api('negObtener', negocioId).catch(() => null);
   if (!n0) return toast('No encontré el negocio.');
   if (!n0.cliente) return toast('Primero vincula al arrendatario del negocio (paso «Interesado registrado»).', 5000);
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const e = n0.ciclo?.entrega || {}; const p = (IM.data.propiedades || []).find((x) => x.id === n0.prop?.id) || n0.prop || {};
     // sin datos guardados no hay PDF todavía: la ventana se abre para llenarlos; con datos, el PDF se arma ahí mismo
     const pdfPromesa = e.fecha && e.inventario?.length ? api('entregaVistaPrevia', { negocioId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })) : undefined; pdfPromesa?.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo (o se trae, si ya existe) y la vista previa lo muestra al llegar
@@ -359,7 +359,7 @@ async function actaEntrega(negocioId, despues) {
       },
       alConfirmar: async (pdf) => { const r = await api('entregaEnviar', { negocioId, pdf }); closeModal(); toast(`Acta de entrega nº ${r.numero} enviada a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-128', ancho: true });
-  }, 'Para enviar el acta de entrega, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- borrador de escritura de compraventa (venta): minuta para la notaría; Asset arma el PDF en el servidor ----------
 // La escritura pública la otorga siempre una notaría: esto es un borrador que se ve, se ajusta, se descarga o (opcional) se envía a
@@ -370,7 +370,7 @@ async function escrituraCompraventa(negocioId, despues) {
   if (!n0) return toast('No encontré el negocio.');
   if (n0.tipo !== 'venta') return toast('El borrador de escritura de compraventa es solo para negocios de venta.', 5000);
   if (!n0.cliente) return toast('Primero vincula al comprador del negocio (paso «Interesado registrado»).', 5000);
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     const pdfPromesa = api('escrituraVistaPrevia', { negocioId }).then((r) => ({ pdf: r.pdf || '', firmantes: r.firmantes })); pdfPromesa.catch(() => {});   // la ventana se abre ya: el documento se arma ahí mismo y la vista previa lo muestra al llegar
     const per = (IM.data.personas || []).find((x) => x.id === n0.cliente.id) || n0.cliente; const p = propDe(n0.prop?.id) || n0.prop || {}; const f = p.ficha || {};
     const e = n0.ciclo?.escritura || {}; const o = n0.oferta || {}; const t = (x) => (x == null ? '' : String(x)); const fmt = (x) => (x ? Number(x).toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '');
@@ -409,7 +409,7 @@ async function escrituraCompraventa(negocioId, despues) {
       // si falla, la ventana muestra el error y sigue abierta
       alEnviar: async (pdf) => { const r = await api('escrituraEnviar', { negocioId, pdf }); closeModal(); toast(`Borrador de escritura nº ${r.numero} enviado a firmar: operación ${r.operacion}.`, 5000); despues?.(r); },
     }, { clave: 'modal-148', ancho: true });
-  }, 'Para armar el borrador de escritura, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 // ---------- acciones de un paso ----------
 // acciones del negocio abierto en pantalla (las deja negocios.js); si no es ese negocio, se abre

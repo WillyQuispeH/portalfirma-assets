@@ -163,9 +163,14 @@ export class SoporteService {
   async hilos(quien: string, usuarioId: string) {
     const v = await this.db.waVinculo.findUnique({ where: { usuarioId } });
     this.log.log(`${quien} leyó los hilos de WhatsApp del usuario ${usuarioId}`);
-    const hilos = ((v?.datos ?? {}) as { hilos?: Record<string, { role: string; content: string }[]> }).hilos ?? {};
+    const d = (v?.datos ?? {}) as {
+      hilos?: Record<string, { role: string; content: string }[]>;
+      sinResponder?: { t: string; texto: string }[];
+    };
+    const hilos = d.hilos ?? {};
     return {
       telefono: v?.telefono ?? null,
+      sinResponder: Array.isArray(d.sinResponder) ? d.sinResponder : [],
       hilos: Object.entries(hilos).map(([asistente, mensajes]) => ({ asistente, mensajes: Array.isArray(mensajes) ? mensajes : [] })),
     };
   }

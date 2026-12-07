@@ -131,7 +131,7 @@ export default function MenuMas({ opciones, etiqueta = 'Más acciones', id, cont
       {abierto && createPortal(
         <div ref={menu} role="menu" data-menu-mas aria-label={etiqueta} onKeyDown={tecladoMenu} style={{ top: pos.top, left: pos.left }}
           className={cx(
-            'tw:fixed tw:z-[90] tw:min-w-[220px] tw:max-w-[320px] tw:p-1.5 tw:rounded-card tw:border tw:border-solid tw:border-edge tw:border-b-[3px] tw:border-b-edge-b tw:bg-card tw:shadow-[0_16px_40px_-12px_rgb(16_24_64/.28)] tw:animate-[menu-entra_.16s_cubic-bezier(.25,1,.5,1)]',
+            'tw:fixed tw:z-[1600] tw:min-w-[220px] tw:max-w-[320px] tw:p-1.5 tw:rounded-card tw:border tw:border-solid tw:border-edge tw:border-b-[3px] tw:border-b-edge-b tw:bg-card tw:shadow-[0_16px_40px_-12px_rgb(16_24_64/.28)] tw:animate-[menu-entra_.16s_cubic-bezier(.25,1,.5,1)]',
             pos.origen === 'top-right' && 'tw:origin-top-right',
             pos.origen === 'top-left' && 'tw:origin-top-left',
             pos.origen === 'bottom-right' && 'tw:origin-bottom-right',

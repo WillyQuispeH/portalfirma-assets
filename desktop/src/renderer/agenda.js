@@ -30,7 +30,7 @@ async function ordenVisita(e, despues) {
   if (!e.prop) return toast('La visita no tiene propiedad.');
   if (!e.personas.length) return toast('Agrega al visitante: la orden la firma él.', 4000);
   const args = { propiedad: e.prop.id, visitante: e.personas[0].id, ...(e.fecha ? { fecha: e.fecha } : {}), hora: e.hora || undefined, ...(e.negocioId ? { negocio: e.negocioId } : {}), ...(e.operacion ? { operacion: e.operacion } : {}) };
-  window.members(async () => {
+  (async () => {   // lo arma y lo envía el servidor de Asset con la API de Portalfirma de la corredora
     // si falta algo (p. ej. el correo del visitante) la ventana se abre igual: se completa ahí mismo y el PDF se arma al guardar
     const prop0 = (IM.data.propiedades || []).find((x) => x.id === e.prop.id) || e.prop;
     const operacion0 = e.operacion || (prop0.arriendo && !prop0.venta ? 'arriendo' : 'venta');
@@ -61,7 +61,7 @@ async function ordenVisita(e, despues) {
       // si falla, la ventana muestra el error y sigue abierta
       alConfirmar: async (pdf) => { const r = await api('assetEjecutar', 'asset_orden_visita', pdf ? { ...args, __pdf: pdf } : args); closeModal(); toast(`Orden de visita enviada a firmar: operación ${r.operacion}.`, 5000); despues ? despues(r) : abrirAgenda(); },
     }, { clave: 'modal-3', ancho: true });
-  }, 'Para generar la orden de visita, inicia sesión con tu cuenta de Portalfirma.');
+  })();
 }
 
 // Navegación y refresco pedidos por el Agente

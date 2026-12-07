@@ -1508,6 +1508,18 @@ handle('acta:resumir', (id) => actaVisita.resumir(id));
 handle('acta:whatsapp', (id) => actaVisita.whatsapp(id));
 handle('acta:archivo', (o) => actaVisita.archivo(o || {}));
 handle('acta:eliminar', (id) => actaVisita.eliminar(id));
+// revisión notarial: link para la notaría (asset-notary), versiones en Word y PDF, la final se envía a firmar
+const revNotarial = require('./revision-notarial')({ tmpDir, abrirUrl: (u) => shell.openExternal(u) });
+handle('rn:listar', (negocioId) => revNotarial.listar(negocioId));
+handle('rn:ver', (id) => revNotarial.ver(id));
+handle('rn:crear', (o) => revNotarial.crear(o || {}));
+handle('rn:version', (o) => revNotarial.version(o || {}));
+handle('rn:final', (o) => revNotarial.final(o || {}));
+handle('rn:reabrir', (id) => revNotarial.reabrir(id));
+handle('rn:anular', (id) => revNotarial.anular(id));
+handle('rn:nuevoLink', (id) => revNotarial.nuevoLink(id));
+handle('rn:abrir', (o) => revNotarial.abrir(o || {}));
+handle('rn:pdfFinal', (id) => revNotarial.pdfFinal(id));
 // carta oferta: Asset arma el PDF en el servidor y lo envía a firmar (vista previa antes de enviar)
 const cartaOferta = require('./carta-oferta').crear({ inmo, negocios });
 handle('carta:vistaPrevia', (o) => cartaOferta.vistaPrevia(o || {}));

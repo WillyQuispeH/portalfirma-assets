@@ -43,13 +43,13 @@ PortalFirma Asset is a desktop CRM for real estate agencies in Chile. Each agenc
 
 **Marketing API Access Tier** — Asset uses the Marketing API only to read leads of the agency's lead ad forms (leadgen / leads_retrieval). It does not create or manage ads.
 
-## Instrucciones para revisores (borrador; completar usuario y clave al crearlo)
+## Instrucciones para revisores (usuario creado en producción el 2026-12-03: corredora «Revisión Meta»)
 
 PortalFirma Asset is a desktop CRM (Windows/macOS) for real estate agencies in Chile. Each agency is a separate customer and connects its own Facebook Page, Instagram professional account and WhatsApp Business account in Settings › Integrations › "Messaging and social networks".
 
 Test access: download the installer from https://github.com/WillyQuispeH/portalfirma-asset-release/releases/latest and log in with
 - email: revision-meta@portalfirma.cl
-- password: (se entrega al crear el usuario)
+- password: (va solo en el formulario de Meta; no se guarda en git)
 This test agency already has the Facebook Page "PortalFirma", Instagram @portalfirma and a WhatsApp test number connected.
 
 How to test:

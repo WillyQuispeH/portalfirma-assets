@@ -1,13 +1,13 @@
 // Detalle de un negocio, pensado para actuar y a la altura de la ventana (Layout altoCompleto): la cabecera lleva «volver»,
 // una línea de resumen y UN botón principal («Siguiente: …», «Ver propiedad» y «⋯» para perder o eliminar); debajo, las
 // etapas en columnas (la actual con su paso destacado), y abajo una barra a todo el ancho con Personas, Condiciones,
-// Documentos e Historial: cada botón muestra un resumen de una línea y abre su detalle en un modal.
+// Documentos, Historial y Notaría (revisión notarial, modal-159): cada botón muestra un resumen de una línea y abre su detalle en un modal.
 // Lo monta Negocios.abrirNegocio(id) (src/renderer/negocios.js) en #view-negocios, el mismo contenedor del
 // tablero, con el negocio ya leído (negObtener) y sus acciones: las llamadas a la API y las ventanas siguen allá.
 // Los pasos los dibuja src/renderer/etapas.js (Etapas.bloque con foco) en #ngEt, que React deja vacío.
 // Las pruebas y Aprende usan .ng-ficha, .im-ft, #ngBack, #ngEt, #ngNota (#ngNotaT), #ngProp («Ver propiedad», en la cabecera), #ngCorSel y #ngCond,
 // además de #ngSig (botón principal), #ngMas («⋯»: #ngLost y #ngDel van dentro) y los botones de la barra #ngPlPers, #ngPlCond,
-// #ngPlDoc y #ngPlHist (#ngCorSel, #ngNota, #ngNotaT y #ngCond solo existen con su modal abierto).
+// #ngPlDoc, #ngPlHist y #ngPlNot (#ngCorSel, #ngNota, #ngNotaT y #ngCond solo existen con su modal abierto).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Layout from '../../ui/Layout';
 import Boton from '../../ui/Boton';
@@ -23,6 +23,9 @@ import { abrirFicha, avisarAyuda } from '../../../utils/app';
 import { cx } from '../../../utils/cx';
 import { fecha } from '../../../utils/formato';
 import MenuMas from '../../ui/MenuMas';
+import RevisionNotarial, { resumenNotaria } from './RevisionNotarial';
+import { revisionNotarialService } from '../../../store/services/revision-notarial.service';
+import type { IRevisionNotarial } from '../../../store/interfaces/revision-notarial.interface';
 import { SUAVE, type TTono } from '../../ui/tonos';
 import type { IDocumentoNegocio, IEtapa, IMonto, INegocioDetalle } from '../../../store/interfaces/negocio.interface';
 
@@ -88,7 +91,7 @@ function Pasos({ vez, pasos }: { vez: number; pasos: (el: HTMLElement) => void }
 }
 
 // ---------- barra de abajo: un botón por sección (con su resumen) que abre el detalle en un modal ----------
-interface ISeccion { id: string; titulo: string; icono: string; tono: TTono; resumen: string; clave: string; contenido: ReactNode }
+interface ISeccion { id: string; titulo: string; icono: string; tono: TTono; resumen: string; clave: string; contenido: ReactNode | ((cerrar: () => void) => ReactNode) }
 
 function BarraSecciones({ secciones }: { secciones: ISeccion[] }) {
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -96,7 +99,7 @@ function BarraSecciones({ secciones }: { secciones: ISeccion[] }) {
   return (
     <>
       <nav aria-label="Detalle del negocio"
-        className="tw:grid tw:flex-none tw:grid-cols-4 tw:overflow-hidden tw:rounded-card tw:border tw:border-solid tw:border-edge tw:border-b-[3px] tw:border-b-edge-b tw:bg-card">
+        className="tw:grid tw:flex-none tw:grid-cols-5 tw:overflow-hidden tw:rounded-card tw:border tw:border-solid tw:border-edge tw:border-b-[3px] tw:border-b-edge-b tw:bg-card">
         {secciones.map((x) => (
           <button key={x.id} type="button" id={x.id} aria-haspopup="dialog" onClick={() => setAbierta(x.id)}
             className="tw:flex tw:min-w-0 tw:items-center tw:gap-3 tw:m-0 tw:px-4 tw:py-3 tw:rounded-none tw:border-0 tw:border-l tw:border-solid tw:border-edge tw:first:border-l-0 tw:bg-transparent tw:text-left tw:font-[inherit] tw:text-text tw:cursor-pointer tw:hover:bg-hover tw:focus-visible:outline-2 tw:focus-visible:outline-offset-[-3px] tw:focus-visible:outline-lav-edge">
@@ -110,7 +113,7 @@ function BarraSecciones({ secciones }: { secciones: ISeccion[] }) {
         ))}
       </nav>
       <Modal abierto={!!actual} onCerrar={() => setAbierta(null)} titulo={actual?.titulo} icono={actual?.icono} tonoIcono={actual?.tono} clave={actual?.clave}>
-        {actual?.contenido}
+        {typeof actual?.contenido === 'function' ? actual.contenido(() => setAbierta(null)) : actual?.contenido}
       </Modal>
     </>
   );
@@ -252,6 +255,9 @@ function Subtitulo({ n }: { n: INegocioDetalle }) {
 
 export default function FichaNegocio({ n, etapas, corredores, vez, acc }: IFichaNegocioProps) {
   useEffect(() => { avisarAyuda('negocio'); }, [n.id]);
+  // la revisión notarial vive en el servidor: se lee aparte para el resumen de la barra (sin cuenta de Asset queda el texto fijo)
+  const [notaria, setNotaria] = useState<IRevisionNotarial[] | null>(null);
+  useEffect(() => { let vivo = true; revisionNotarialService.listar(n.id).then((r) => { if (vivo) setNotaria(r.revisiones); }).catch(() => null); return () => { vivo = false; }; }, [n.id, vez]);
   const principal = accionPrincipal(n, etapas, acc);
   const docs = (n.documentos || []).filter(esFirmable); const firmados = docs.filter((d) => d.estado === 'firmado').length;
   const cond = [valorTxt(n.valor, n.tipo), n.comision ? (n.comision.tipo === '%' ? `${n.comision.valor}% + IVA` : 'monto fijo + IVA') : ''].filter(Boolean).join(' · ');
@@ -266,6 +272,8 @@ export default function FichaNegocio({ n, etapas, corredores, vez, acc }: IFicha
       contenido: <Documentos n={n} /> },
     { id: 'ngPlHist', titulo: 'Historial y notas', icono: 'clock', tono: 'amarillo', clave: 'modal-138', resumen: `${movs} ${movs === 1 ? 'movimiento' : 'movimientos'}`,
       contenido: <Historial n={n} vez={vez} nota={acc.nota} /> },
+    { id: 'ngPlNot', titulo: 'Notaría', icono: 'notary', tono: 'durazno', clave: 'modal-159', resumen: resumenNotaria(notaria),
+      contenido: (cerrar) => <RevisionNotarial n={n} cambio={setNotaria} cerrar={cerrar} /> },
   ];
   return (
     <Layout

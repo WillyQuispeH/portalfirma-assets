@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/* Mismo lenguaje visual que la app de escritorio de Asset (desktop/src/ui/styles/globals.css): fondo crema, tarjetas blancas
+   con borde inferior marcado, botones «táctiles» con degradado y tonos suaves (lavanda, verde, amarillo, azul, rojo). */
+:root {
+  --bg: #f9f6f0;
+  --card: #ffffff;
+  --text: #1b1f2a;
+  --muted: #6b7280;
+  --brand: #2f49e0;
+  --edge: color-mix(in srgb, var(--text) 14%, transparent);
+  --edge-b: color-mix(in srgb, var(--text) 26%, transparent);
+  --sunken: color-mix(in srgb, var(--text) 5%, var(--card));
+  --grad: linear-gradient(90deg, #3d9cf0 0%, #3f4fe6 55%, #6a2fe0 100%);
+  --grad-edge: linear-gradient(90deg, #2678c8 0%, #2a37bd 55%, #4f1db8 100%);
+  --green-grad: linear-gradient(135deg, #c9eec4 0%, #9fda98 100%);
+  --green-edge-grad: linear-gradient(90deg, #6fbb6b 0%, #43963f 100%);
+  --card-grad: linear-gradient(180deg, var(--card) 0%, var(--sunken) 100%);
+  --card-edge-grad: linear-gradient(90deg, var(--edge-b) 0%, color-mix(in srgb, var(--text) 38%, transparent) 100%);
+  --logo-grad: linear-gradient(90deg, #14259a 0%, #2a3fd6 55%, #9b30e6 100%);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-edge: var(--edge);
+  --color-edge-b: var(--edge-b);
+  --color-sunken: var(--sunken);
+  --color-hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --color-gray-soft: color-mix(in srgb, var(--text) 7%, var(--card));
+  --color-lav: #ddd3ff;
+  --color-lav-edge: #9d8bef;
+  --color-lav-ink: #23195a;
+  --color-lav-soft: #eee9ff;
+  --color-lav-softink: #4b3bb0;
+  --color-green-edge: #5daa5a;
+  --color-green-ink: #133b16;
+  --color-green-soft: #e3f5e0;
+  --color-green-softink: #23722a;
+  --color-yellow-soft: #fdf3cf;
+  --color-yellow-softink: #7d5d05;
+  --color-peach-soft: #ffeadf;
+  --color-peach-softink: #a14a1f;
+  --color-blue-soft: #e3effe;
+  --color-blue-softink: #1f5ea8;
+  --color-red-edge: #dc7569;
+  --color-red-soft: #ffe7e4;
+  --color-red-softink: #b3362a;
+  --radius-card: 14px;
+  --radius-control: 8px;
+  --radius-icono: 10px;
+}
+
+@utility boton-brand {
+  border-color: transparent;
+  background: var(--grad) padding-box, var(--grad-edge) border-box;
+}
+@utility boton-card {
+  border-color: transparent;
+  background: var(--card-grad) padding-box, var(--card-edge-grad) border-box;
+}
+@utility boton-green {
+  border-color: transparent;
+  background: var(--green-grad) padding-box, var(--green-edge-grad) border-box;
+}
+@utility texto-logo {
+  background: var(--logo-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+body {
+  margin: 0;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+@keyframes entra {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.entra { animation: entra .2s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .entra { animation: none; } }
